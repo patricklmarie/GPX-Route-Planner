@@ -11885,7 +11885,7 @@
     // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter
     //----------------------------------------------------------------------------------------
     function calculateAscentAndDescent(stage) {
-        const SMOOTH_WINDOW = 1;    // A sample of n preceding and n following points surrounding the current point will be used to smooth the calculated ascent and descent
+        const SMOOTH_WINDOW = 4;    // A sample of n preceding and n following points surrounding the current point will be used to smooth the calculated ascent and descent
                                     // SMOOTH_WINDOW = 0 -> No smoothing
         //console.log("SMOOTH_WINDOW: " + SMOOTH_WINDOW);
         let ascent = null;     // Calculated ascent

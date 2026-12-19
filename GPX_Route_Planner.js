@@ -170,9 +170,7 @@
         attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics'
     });
 
-    // Waymarked trails for cyking
-
-    // Base map styles available
+    // Base map styles
     const baseMaps = {
         otm: otmTL,
         osm: osmTL,
@@ -184,6 +182,7 @@
         esri: esriTL
     };
 
+    // Base map style labels
     const baseMapLabels = {
         EN: {
             otm: "Topographic (OpenTopoMap)",
@@ -207,6 +206,7 @@
         }
     };
 
+    // Router profiles
     const routerProfiles = {
         'hiking-beta': ['hiking-beta'],
         'hiking-mountain': ['hiking-mountain'],
@@ -226,7 +226,7 @@
         'crow': null
     };
 
-    // Router profiles available
+    // Router profiles labels (english)
     const routerProfilesEnLabels = {
         "Hiking": "hiking-beta",
         "Hiking (rugged terrain)": "hiking-mountain",
@@ -245,6 +245,7 @@
         "-- crow --": "crow"
     };
 
+    // Router profiles labels (french)
     const routerProfilesFrLabels = {
         "Randonnée pédestre": "hiking-beta",
         "Randonnée pédestre (accidenté)": "hiking-mountain",
@@ -261,6 +262,26 @@
         "Automobile (rapide)": "car-fast",
         "Automobile (économique)": "car-eco",
         "-- vol d\'oiseau --": "crow"
+    };
+
+    // Router profile smoothing distances
+    const routerSmoothingDists = {
+        'hiking-beta': 0.003,
+        'hiking-mountain': 0.003,
+        'trekking': 0.003,
+        'trekking-safe': 0.015,
+        'trekking-cycloroutes-safe': 0.015,
+        // 'trekking-cycloroutes-safe-paved': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes', 'avoid_unpaved'],
+        // (ruled out because 'avoid_unpaved' option does not seem to be supported by "https://brouter.de/brouter")
+        'fastbike': 0.020,
+        'fastbike-lowtraffic': 0.020,
+        'fastbike-verylowtraffic': 0.020,
+        'gravel': 0.015,
+        'mtb': 0.010,
+        'car-vario': 0.055,
+        'car-fast': 0.055,
+        'car-eco': 0.055,
+        'crow': 0
     };
 
     let scaleControl = null;    // Scale control to be displayed at the left bottom of the map
@@ -3764,7 +3785,7 @@
                     if (stage.ascent != null)
                         body = body + `\n            <rp:ascent>${stage.ascent.toFixed(3)}</rp:ascent>`;
                     if (stage.descent != null)
-                        body = body + `\n            <rp:descent>${stage.descent.toFixed(3)}</rp:descent>`;
+                        body = body + `\n            <rp:descent>${-stage.descent.toFixed(3)}</rp:descent>`;
                     body = body + `\n        </extensions>`;
                 }
 
@@ -3774,11 +3795,26 @@
                         const point = stage.points[i];
                         body = body + `\n            <trkpt lat="${point.marker.getLatLng().lat}" lon="${point.marker.getLatLng().lng}">`;  // Add track point with coordinates
                         if (point.marker.getLatLng().alt)
-                            body = body + `\n                <ele>${point.marker.getLatLng().alt}</ele>`;   // Add track point altitude
+                            body = body + `\n                <ele>${point.marker.getLatLng().alt}</ele>`;   // Add track point altitude4
+                        if (i > 0) {
+                            if (stage.sections[i - 1] || stage.sections[i - 1].segmentDists[segmentDists.length - 1] || stage.sections[i - 1].sectionDist || stage.sections[i - 1].routerProfile) {
+                                body = body + `\n                <extensions>`;
+                                if (stage.sections[i - 1].segmentDists[stage.sections[i - 1].segmentDists.length - 1])
+                                    body = body + `\n                    <rp:segmentDist>${stage.sections[i - 1].segmentDists[stage.sections[i - 1].segmentDists.length - 1]}</rp:segmentDist>`;   // Add segment distance
+                                if (stage.sections[i - 1].sectionDist)
+                                    body = body + `\n                    <rp:sectionDist>${stage.sections[i - 1].sectionDist}</rp:sectionDist>`;   // Add segment distance
+                                if (stage.sections[i - 1].routerProfile)
+                                    body = body + `\n                    <rp:routerProfile>${stage.sections[i - 1].routerProfile}</rp:routerProfile>`;   // Add segment distance
+                                body = body + `\n                </extensions>`;
+                            }
+                        }
                         body = body + `\n            </trkpt>`;
                     }
                     if (stage.sections[i] && stage.sections[i].polyline && stage.sections[i].polyline.getLatLngs().length > 2) {  // If next section was calculated using BRouter
                         const latlngs = stage.sections[i].polyline.getLatLngs();
+                        let segDists = null;
+                        if (stage.sections[i] && stage.sections[i].segmentDists)
+                            segDists = stage.sections[i].segmentDists;
                         for (let j = 1; j < latlngs.length - 1; j++) {  // First point is skipped because already added
                             body = body + `\n            <trkpt lat="${latlngs[j].lat}" lon="${latlngs[j].lng}">`;  // Add track point with coordinates
                             if (latlngs[j].alt)
@@ -3786,6 +3822,8 @@
                             // Add source as extension
                             body = body + `\n                <extensions>`;
                             body = body + `\n                    <rp:source>router</rp:source>`;
+                            if (segDists && segDists[j - 1])
+                                body = body + `\n                    <rp:segmentDist>${segDists[j - 1]}</rp:segmentDist>`;   // Add segment distance
                             body = body + `\n                </extensions>`;
                             body = body + `\n            </trkpt>`;
                         }
@@ -4359,11 +4397,11 @@
                 }
 
                 // Get file source
-                const rpMade = false;
+                let rpMade = false;
                 const metadata = Array.from(xmlDoc.querySelectorAll("metadata"));
                 if (metadata.length > 0) {
                     const source = metadata[0].getElementsByTagNameNS(RP_NS, "source");
-                    if (source === 'routeplanner')
+                    if (source[0].textContent === 'routeplanner')
                         rpMade = true;
                 }
 
@@ -4386,11 +4424,12 @@
                     if (names.length > 0 && names[0].textContent.length > 0)
                         intPl2.name = names[0].textContent;
                     // Retrieve waypoint color and set it as interest place name
-                    const colors2 = wpt.getElementsByTagNameNS(RP_NS, "color");
-                    if (colors2.length > 0 && colors2[0].textContent.length > 0)
-                        intPl2.color = colors2[0].textContent;
-                    else
-                        intPl2.color = context.intPlDefaultColor;
+                    intPl2.color = context.intPlDefaultColor;
+                    if (rpMade) {
+                        const colors2 = wpt.getElementsByTagNameNS(RP_NS, "color");
+                        if (colors2.length > 0 && colors2[0].textContent.length > 0)
+                            intPl2.color = colors2[0].textContent;
+                    }
                     // Retrieve latitude and longitude of wpt/interest place
                     intPl2.latlng = {
                         lat: parseFloat(wpt.getAttribute("lat")),
@@ -4418,24 +4457,14 @@
                     const names = rte.getElementsByTagName("name");
                     if (names.length > 0 && names[0].textContent.length > 0)
                         stage2.name = names[0].textContent;
-                    // Retrieve waypoint color and set it as interest place name
-                    const colors2 = rte.getElementsByTagNameNS(RP_NS, "color");
-                    if (rpMade && colors2.length > 0 && colors2[0].textContent.length > 0 && !context.forceColorAtImport)
-                        stage2.color = colors2[0].textContent;
-                    else
-                        stage2.color = context.stageDefaultColor;
-                    // Retrieve track distance and set it as stage distance
-                    const distances = rte.getElementsByTagNameNS(RP_NS, "distance");
-                    if (rpMade && distances.length > 0)
-                        stage2.distance = parseFloat(distances[0].textContent);
-                    // Retrieve track ascent and set it as stage ascent
-                    const ascents = rte.getElementsByTagNameNS(RP_NS, "ascent");
-                    if (rpMade && ascents.length > 0)
-                        stage2.ascent = parseFloat(ascents[0].textContent);
-                    // Retrieve track descent and set it as stage descent
-                    const descents = rte.getElementsByTagNameNS(RP_NS, "descent");
-                    if (rpMade && descents.length > 0)
-                        stage2.descent = parseFloat(descents[0].textContent);
+                    // Set waypoint color and set it as interest place name
+                    stage2.color = context.stageDefaultColor;
+                    // Set stage distance
+                    stage2.distance = null;
+                    // Set stage ascent
+                    stage2.ascent = null;
+                    // Set stage descent
+                    stage2.descent = null;
                 
                     let polypoints = [];
                     const rtepts =  Array.from(rte.querySelectorAll("rtept"));
@@ -4457,7 +4486,7 @@
                             // Register first point of the section and create marker on the map
                             stage2.points.push({ latlng: latlng });
                             polypoints.push(latlng);
-                        } else if (isRouterPoint(rtept) || (!rpMade && k % 100 !== 0)) { // Register intermediate point calculated by BRouter
+                        } else if (k % 100 !== 0) { // Register intermediate point calculated by BRouter
                             polypoints.push(latlng);
                         } else {
                             // Register end of section point and create marker and polyline on the map
@@ -4498,27 +4527,36 @@
                     if (names.length > 0 && names[0].textContent.length > 0)
                         stage2.name = names[0].textContent;
                     // Retrieve waypoint color and set it as interest place name
-                    const colors2 = trk.getElementsByTagNameNS(RP_NS, "color");
-                    if (colors2.length > 0 && colors2[0].textContent.length > 0 && !context.forceColorAtImport)
-                        stage2.color = colors2[0].textContent;
-                    else
-                        stage2.color = context.stageDefaultColor;
+                    stage2.color = context.stageDefaultColor;
+                    if (rpMade) {
+                        const colors2 = trk.getElementsByTagNameNS(RP_NS, "color");
+                        if (colors2.length > 0 && colors2[0].textContent.length > 0 && !context.forceColorAtImport)
+                            stage2.color = colors2[0].textContent;
+                    }
                     // Retrieve track distance and set it as stage distance
-                    const distances = trk.getElementsByTagNameNS(RP_NS, "distance");
-                    if (distances.length > 0)
-                        stage2.distance = parseFloat(distances[0].textContent);
+                    if (rpMade) {
+                        const distances = trk.getElementsByTagNameNS(RP_NS, "distance");
+                        if (distances.length > 0)
+                            stage2.distance = parseFloat(distances[0].textContent);
+                    }
                     // Retrieve track ascent and set it as stage ascent
-                    const ascents = trk.getElementsByTagNameNS(RP_NS, "ascent");
-                    if (ascents.length > 0)
-                        stage2.ascent = parseFloat(ascents[0].textContent);
+                    if (rpMade) {
+                        const ascents = trk.getElementsByTagNameNS(RP_NS, "ascent");
+                        if (ascents.length > 0)
+                            stage2.ascent = parseFloat(ascents[0].textContent);
+                    }
                     // Retrieve track descent and set it as stage descent
-                    const descents = trk.getElementsByTagNameNS(RP_NS, "descent");
-                    if (descents.length > 0)
-                        stage2.descent = parseFloat(descents[0].textContent);
-                
+                    if (rpMade) {
+                        const descents = trk.getElementsByTagNameNS(RP_NS, "descent");
+                        if (descents.length > 0)
+                            stage2.descent = -parseFloat(descents[0].textContent);
+                    }
+
+                    let stageDist = 0;
                     let polypoints = [];
                     const trksegs = Array.from(trk.querySelectorAll("trkseg"));     // Retrieve track sections
                     trksegs.forEach((trkseg, j) => {
+                        let segmentDists = [];
                         const trkpts =  Array.from(trkseg.querySelectorAll("trkpt"));
                         trkpts.forEach((trkpt, k) => {
                             let latlng = null;
@@ -4534,29 +4572,86 @@
                                     lat: parseFloat(trkpt.getAttribute("lat")),
                                     lng: parseFloat(trkpt.getAttribute("lon"))
                                 }
-                            if (stage2.points.length === 0) {
-                                // Register first point of the section and create marker on the map
-                                stage2.points.push({ latlng: latlng });
-                                polypoints.push(latlng);
-                            } else if (isRouterPoint(trkpt) || (!rpMade && k % 100 !== 0)) { // Register intermediate point calculated by BRouter
-                                polypoints.push(latlng);
-                            } else {
-                                // Register end of section point and create marker and polyline on the map
-                                stage2.points.push({ latlng: latlng })
-                                polypoints.push(latlng);
-                                stage2.sections.push({ latlngs: polypoints })
-                                polypoints = [latlng];
+
+                            if (rpMade) {    // GPX file created by GPX Route Planner
+                                if (stage2.points.length === 0) {
+                                    // Register first point of the section and create marker on the map
+                                    stage2.points.push({ latlng: latlng });
+                                    polypoints.push(latlng);
+                                } else if (isRouterPoint(trkpt)) { // Register intermediate point calculated by BRouter
+                                    polypoints.push(latlng);
+
+                                    // Retrieve segment distance
+                                    const segDist = trk.getElementsByTagNameNS(RP_NS, "segmentDist");
+                                    if (segDist.length > 0)
+                                        segmentDists.push(segDist);
+                                    else
+                                        segmentDists.push(0);
+                                } else {    // Register end of section point and create marker and polyline on the map
+                                    stage2.points.push({ latlng: latlng });
+                                    polypoints.push(latlng);
+
+                                    // Retrieve segment distances
+                                    const segDist = trk.getElementsByTagNameNS(RP_NS, "segmentDist");
+                                    if (segDist.length > 0)
+                                        segmentDists.push(segDist);
+                                    else
+                                        segmentDists.push(0);
+                                    
+                                    // Retrieve section distance
+                                    let sectionDist = trk.getElementsByTagNameNS(RP_NS, "sectionDist");
+                                    if (sectionDist.length === 0)
+                                        sectionDist = null;
+                                    
+                                    // Retrieve routerProfile
+                                    let routerProfile = trk.getElementsByTagNameNS(RP_NS, "routerProfile");
+                                    if (routerProfile.length > 0)
+                                        routerProfile = null;
+                                    
+                                    stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: routerProfile });
+
+                                    polypoints = [latlng];
+                                    segmentDists = [];
+                                }
+                            } else {  // GPX file not created by GPX Route Planner
+                                if (stage2.points.length === 0) {
+                                    // Register first point of the section and create marker on the map
+                                    stage2.points.push({ latlng: latlng });
+                                    polypoints.push(latlng);
+                                } else if (k % 100 !== 0) { // Register intermediate point calculated by BRouter
+                                    polypoints.push(latlng);
+                                } else { // Create section break after 100 points
+                                    stage2.points.push({ latlng: latlng });
+                                    polypoints.push(latlng);
+
+                                    let segmentDists = null;
+                                    let sectionDist = null;
+                                    [ segmentDists, sectionDist ] = calculateDistances(polypoints);
+
+                                    stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: null });
+
+                                    stage2.distance += sectionDist;
+
+                                    polypoints = [latlng];
+                                }
                             }
                         });
                     });
-                    // If the last point of the last track was a point calculated by BRouter, the last section has not been imported. Import it properly now.
-                    if (polypoints.length > 1) {
+                    
+                    // If GPX file was not created by GPS Router Planner and some points and sections have not been registered yet, register them now
+                    if (!rpMade && polypoints.length > 1) {
                         stage2.points.push({ latlng: polypoints[polypoints.length - 1] });
-                        
-                        stage2.sections.push({ latlngs: polypoints });
+            
+                        let segmentDists = null;
+                        let sectionDist = null;
+                        [ segmentDists, sectionDist ] = calculateDistances(polypoints);
+
+                        stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: null });
+
+                        stage2.distance += sectionDist;
                     }
 
-                    if (stage2.points.length > 0)
+                    if (stage2.points.length > 0)       // Register stage
                         stages2.push(stage2);
                 });
 
@@ -4832,6 +4927,86 @@
         }
 
         // Function to process clicks on polylines and markers
+        async function clickForMergeAfter(stageRef, e) {
+            map.getContainer().style.cursor = 'progress';
+
+            const iRef = stages.indexOf(stageRef);  // Retrieve stage index
+            if (iRef === -1) {
+                enableStagePointsDragging(stage);
+
+                map.getContainer().style.cursor = 'crosshair';
+            
+                context.operationInProcess = false;
+
+                return;
+            }
+
+            L.DomEvent.stopPropagation(e);  // Prevent map click from firing
+
+            setNonEdtColors(baCandidStgs)   // Set candidates stages with non edit colors
+            setNonEdtColors(beforeCandidStgs)   // Set candidates stages with non edit colors
+            setNonEdtColors(afterCandidStgs)   // Set candidates stages with non edit colors
+                     
+            removeMergeHandlers(baCandidStgs);  // Remove event handlers (that were added for merging)
+            removeMergeHandlers(beforeCandidStgs);  // Remove event handlers (that were added for merging)
+            removeMergeHandlers(afterCandidStgs);  // Remove event handlers (that were added for merging)
+            
+            document.removeEventListener('keydown', escKeyHandler); //Remove Esc event handler (that were added for merging);
+
+            let lastPt = stage.points[stage.points.length - 1].marker.getLatLng();
+            let firstPt = stageRef.points[0].marker.getLatLng();
+            if (lastPt.lat.toFixed(4) != firstPt.lat.toFixed(4) || lastPt.lng.toFixed(4) != firstPt.lng.toFixed(4)) {
+                if (context.routerProfile != 'crow') {
+                    const coordinates = lastPt.lng + "," + lastPt.lat + "|" +
+                        firstPt.lng + "," + firstPt.lat;      // Prepare coordinates to be submitted to BRouter
+                    calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                    if (!calculatedPoints) {      // When no route is found by BRouter
+                        enableStagePointsDragging(stage);
+            
+                        setEnv4EdtStg(context.editedStage);    // To reset stages selected for merge to normal layout
+                        
+                        map.getContainer().style.cursor = 'crosshair';
+                        
+                        context.operationInProcess = false;                        
+                        
+                        return;
+                    }
+                    calculatedPoints = improvePolyGeom(calculatedPoints);  // Simplify geometry of new section by removing part of the points
+
+                    // Check whether altitude was found for first point and find it if necessary
+                    if (!calculatedPoints[0].alt || calculatedPoints[0].alt == null)
+                        calculatedPoints[0] = await fetchOpenMeteoElevation(calculatedPoints[0]);
+
+                    // Check whether altitude was found for last point and find it if necessary
+                    if (!calculatedPoints[calculatedPoints.length -1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
+                        calculatedPoints[calculatedPoints.length -1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length -1]);
+
+                    const beforeState = { afterStage: stageRef, afterStageIdx: iRef, afterStageSectNb: stageRef.sections.length, beforePointLatlng: lastPt, 
+                        afterPointLatlng: firstPt };
+                    const afterState = { beforePointLatlng: calculatedPoints[0], afterPointLatlng: calculatedPoints[calculatedPoints.length - 1], 
+                        linkSectionLatlngs: calculatedPoints };
+                    execute(new Click2MergeAfter(stage, stageIdx, beforeState, afterState));
+               } else {
+                    const beforeState = { afterStage: stageRef, afterStageIdx: iRef, afterStageSectNb: stageRef.sections.length, beforePointLatlng: null, 
+                        afterPointLatlng: null };
+                    const afterState = { beforePointLatlng: null, afterPointLatlng: null, linkSectionLatlngs: [lastPt, firstPt] };
+                    execute(new Click2MergeAfter(stage, stageIdx, beforeState, afterState));
+                }
+            } else {    // Last point of stageRef and first point of stage are the same
+                const beforeState = { afterStage: stageRef, afterStageIdx: iRef, afterStageSectNb: stageRef.sections.length, beforePointLatlng: null, 
+                    afterPointLatlng: null };
+                const afterState = { beforePointLatlng: null, afterPointLatlng: null, linkSectionLatlngs: null };
+                execute(new Click2MergeAfter(stage, stageIdx, beforeState, afterState));
+            }
+
+            enableStagePointsDragging(stages[context.editedStage]);
+        
+            map.getContainer().style.cursor = 'crosshair';
+                
+            context.operationInProcess = false;
+        }
+
+        // Function to process clicks on polylines and markers
         async function clickForMergeBefore(stageRef, e) {
             map.getContainer().style.cursor = 'progress';
 
@@ -4860,7 +5035,7 @@
 
             let lastPt = stageRef.points[stageRef.points.length - 1].marker.getLatLng();
             let firstPt = stage.points[0].marker.getLatLng();
-            if (lastPt.lat != firstPt.lat || lastPt.lng != firstPt.lng) {
+            if (lastPt.lat.toFixed(4) != firstPt.lat.toFixed(4) || lastPt.lng.toFixed(4) != firstPt.lng.toFixed(4)) {
                 if (context.routerProfile != 'crow') {
                     const coordinates = lastPt.lng + "," + lastPt.lat + "|" +
                         firstPt.lng + "," + firstPt.lat;      // Prepare coordinates to be submitted to BRouter
@@ -4908,86 +5083,6 @@
                 
             enableStagePointsDragging(stages[context.editedStage]);
         
-            context.operationInProcess = false;
-        }
-
-        // Function to process clicks on polylines and markers
-        async function clickForMergeAfter(stageRef, e) {
-            map.getContainer().style.cursor = 'progress';
-
-            const iRef = stages.indexOf(stageRef);  // Retrieve stage index
-            if (iRef === -1) {
-                enableStagePointsDragging(stage);
-
-                map.getContainer().style.cursor = 'crosshair';
-            
-                context.operationInProcess = false;
-
-                return;
-            }
-
-            L.DomEvent.stopPropagation(e);  // Prevent map click from firing
-
-            setNonEdtColors(baCandidStgs)   // Set candidates stages with non edit colors
-            setNonEdtColors(beforeCandidStgs)   // Set candidates stages with non edit colors
-            setNonEdtColors(afterCandidStgs)   // Set candidates stages with non edit colors
-                     
-            removeMergeHandlers(baCandidStgs);  // Remove event handlers (that were added for merging)
-            removeMergeHandlers(beforeCandidStgs);  // Remove event handlers (that were added for merging)
-            removeMergeHandlers(afterCandidStgs);  // Remove event handlers (that were added for merging)
-            
-            document.removeEventListener('keydown', escKeyHandler); //Remove Esc event handler (that were added for merging);
-
-            let lastPt = stage.points[stage.points.length - 1].marker.getLatLng();
-            let firstPt = stageRef.points[0].marker.getLatLng();
-            if (lastPt.lat != firstPt.lat || lastPt.lng != firstPt.lng) {
-                if (context.routerProfile != 'crow') {
-                    const coordinates = lastPt.lng + "," + lastPt.lat + "|" +
-                        firstPt.lng + "," + firstPt.lat;      // Prepare coordinates to be submitted to BRouter
-                    calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
-                    if (!calculatedPoints) {      // When no route is found by BRouter
-                        enableStagePointsDragging(stage);
-            
-                        setEnv4EdtStg(context.editedStage);    // To reset stages selected for merge to normal layout
-                        
-                        map.getContainer().style.cursor = 'crosshair';
-                        
-                        context.operationInProcess = false;                        
-                        
-                        return;
-                    }
-                    calculatedPoints = improvePolyGeom(calculatedPoints);  // Simplify geometry of new section by removing part of the points
-
-                    // Check whether altitude was found for first point and find it if necessary
-                    if (!calculatedPoints[0].alt || calculatedPoints[0].alt == null)
-                        calculatedPoints[0] = await fetchOpenMeteoElevation(calculatedPoints[0]);
-
-                    // Check whether altitude was found for last point and find it if necessary
-                    if (!calculatedPoints[calculatedPoints.length -1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
-                        calculatedPoints[calculatedPoints.length -1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length -1]);
-
-                    const beforeState = { afterStage: stageRef, afterStageIdx: iRef, afterStageSectNb: stageRef.sections.length, beforePointLatlng: lastPt, 
-                        afterPointLatlng: firstPt };
-                    const afterState = { beforePointLatlng: calculatedPoints[0], afterPointLatlng: calculatedPoints[calculatedPoints.length - 1], 
-                        linkSectionLatlngs: calculatedPoints };
-                    execute(new Click2MergeAfter(stage, stageIdx, beforeState, afterState));
-               } else {
-                    const beforeState = { afterStage: stageRef, afterStageIdx: iRef, afterStageSectNb: stageRef.sections.length, beforePointLatlng: null, 
-                        afterPointLatlng: null };
-                    const afterState = { beforePointLatlng: null, afterPointLatlng: null, linkSectionLatlngs: [lastPt, firstPt] };
-                    execute(new Click2MergeAfter(stage, stageIdx, beforeState, afterState));
-                }
-            } else {    // Last point of stageRef and first point of stage are the same
-                const beforeState = { afterStage: stageRef, afterStageIdx: iRef, afterStageSectNb: stageRef.sections.length, beforePointLatlng: null, 
-                    afterPointLatlng: null };
-                const afterState = { stageRef, iRef, beforePointLatlng: null, afterPointLatlng: null, linkSectionLatlngs: null };
-                execute(new Click2MergeAfter(stage, stageIdx, beforeState, afterState));
-            }
-
-            enableStagePointsDragging(stages[context.editedStage]);
-        
-            map.getContainer().style.cursor = 'crosshair';
-                
             context.operationInProcess = false;
         }
 
@@ -5467,13 +5562,13 @@
 
             if (stage.points) {
                 stage.points.forEach(point => {
-                    stage2.points.push({ latlng: point.marker.getLatLng() });
+                    stage2.points.push({ 'latlng': point.marker.getLatLng() });
                 })
             }
 
             if (stage.sections) {
                 stage.sections.forEach(section => {
-                    stage2.sections.push({ latlngs: section.polyline.getLatLngs() });
+                    stage2.sections.push({ 'latlngs': section.polyline.getLatLngs(), 'routerProfile': section.routerProfile });
                 })
             }
 
@@ -5951,6 +6046,8 @@
                     let latlngPrev0 = null;        // Initial position of previous point
                     let latlngPrev = null;         // New position of previous point
                     let calculatedPoints = null;
+                    let calculatedDists = null;
+                    let sectDist = null;
                     if (context.routerProfile != 'crow')  {     // Use BRouter
                         if (stageRef.points.length > 0) {     // Not first point of stage
                             // Search a route to this point with BRouter
@@ -5975,14 +6072,19 @@
                                 calculatedPoints[0] = await fetchOpenMeteoElevation(calculatedPoints[0]);
 
                             // Check whether altitude was found for last point and find it if necessary
-                            if (!calculatedPoints[calculatedPoints.length -1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
-                                calculatedPoints[calculatedPoints.length -1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length -1]);
+                            if (!calculatedPoints[calculatedPoints.length - 1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
+                                calculatedPoints[calculatedPoints.length - 1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length - 1]);
                             
                             latlng = calculatedPoints[calculatedPoints.length - 1];     // Adjust new point's position using BRouter response
 
                             // Prepare to adjust previous point's and previous section's positions using BRouter response
-                            latlngPrev0 = stageRef.points[stageRef.points.length - 1].marker.getLatLng();
-                            latlngPrev = calculatedPoints[0];
+                            const pt0 = stageRef.points[stageRef.points.length - 1].marker.getLatLng();
+                            const pt1 = calculatedPoints[0];
+                            if (pt0.lat.toFixed(4) !== pt1.lat.toFixed(4) || pt0.lng.toFixed(4) !== pt1.lng.toFixed(4)) {
+                                latlngPrev0 = pt0;
+                                latlngPrev = pt1;
+                            }
+
                         } else {    // First point
                             // Search the nearest reachable point with BRouter
                             const coordinates = latlng.lng + "," + latlng.lat + "|" +
@@ -7707,16 +7809,16 @@
 
                 if (jRef > 0 && jRef < stageRef.points.length - 1) {     // Not the first nor le last point 
                     let latlngPrev0 = null;        // Initial position of previous point
-                    let latlngPrev = null;         // New position of previous point
+                    let latlngPrev1 = null;         // New position of previous point
                     const latlng0 = pointRef.marker.getLatLng();
                     let latlngNext0 = null;        // Initial position of next point
-                    let latlngNext = null;         // New position of next point
+                    let latlngNext1 = null;         // New position of next point
                     const calculatedPointsPrev0 = stageRef.sections[jRef - 1].polyline.getLatLngs();
                     const calculatedPointsNext0 = stageRef.sections[jRef].polyline.getLatLngs();
                     let calculatedPoints = null;
                     if (context.routerProfile != 'crow') {    // BRouter must be used
-                        const latlngPrev0 = stageRef.points[jRef - 1].marker.getLatLng();     // Regtrieve coordinates of point preceding the clicked point
-                        const latlngNext0 = stageRef.points[jRef + 1].marker.getLatLng();      // Regtrieve coordinates of point following the clicked point
+                        latlngPrev0 = stageRef.points[jRef - 1].marker.getLatLng();     // Regtrieve coordinates of point preceding the clicked point
+                        latlngNext0 = stageRef.points[jRef + 1].marker.getLatLng();      // Regtrieve coordinates of point following the clicked point
                         const coordinates = latlngPrev0.lng + "," + latlngPrev0.lat + "|" +     // Prepare request for BRouter
                             latlngNext0.lng + "," + latlngNext0.lat;
                         calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
@@ -7739,20 +7841,26 @@
                         if (!calculatedPoints[calculatedPoints.length -1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
                             calculatedPoints[calculatedPoints.length -1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length -1]);
 
-                        let latlngPrev = calculatedPoints[0];     // Prepare to adjust previous point's and previous section's positions
-
-                        // Check whether altitude was found for previous point and find it if necessary
-                        if (!latlngPrev.alt || latlngPrev.alt == null) {
-                            latlngPrev = await fetchOpenMeteoElevation(latlngPrev);
-                            calculatedPoints[0] = latlngPrev;
+                        let latlngPrev1 = calculatedPoints[0];     // Prepare to adjust previous point's and previous section's positions
+                        if (latlngPrev0.lat.toFixed(4) === latlngPrev1.lat.toFixed(4) && latlngPrev0.lat.toFixed(4) === latlngPrev1.lat.toFixed(4)) {
+                            latlngPrev0 = null;
+                            latlngPrev1 = null;
+                        } else {
+                            if (!latlngPrev1.alt || latlngPrev1.alt == null) {    // Find alt if missing
+                                latlngPrev1 = await fetchOpenMeteoElevation(latlngPrev1);
+                                calculatedPoints[0] = latlngPrev1;
+                            }
                         }
          
-                        let latlngNext = calculatedPoints[calculatedPoints.length - 1];   // Prepare to adjust next point's and next section's positions
-
-                        // Check whether altitude was found for next point and find it if necessary
-                        if (!latlngNext.alt || latlngNext.alt == null) {
-                            latlngNext = await fetchOpenMeteoElevation(latlngNext);
-                            calculatedPoints[calculatedPoints.length - 1] = latlngNext;
+                        let latlngNext1 = calculatedPoints[calculatedPoints.length - 1];   // Prepare to adjust next point's and next section's positions
+                        if (latlngNext0.lat.toFixed(4) === latlngNext1.lat.toFixed(4) && latlngNext0.lat.toFixed(4) === latlngNext1.lat.toFixed(4)) {
+                            latlngNext0 = null;
+                            latlngNext1 = null;
+                        } else {
+                            if (!latlngNext1.alt || latlngNext1.alt == null) {
+                                latlngNext1 = await fetchOpenMeteoElevation(latlngNext);
+                                calculatedPoints[calculatedPoints.length - 1] = latlngNext1;
+                            }
                         }
                     } else { 
                         calculatedPoints = [stageRef.points[jRef - 1].marker.getLatLng(), 
@@ -7760,24 +7868,18 @@
                     }
 
                     const beforeState = { prevPoint: latlngPrev0, curPoint: latlng0, nextPoint: latlngNext0, prevSection: calculatedPointsPrev0, nextSection: calculatedPointsNext0 };
-                    const afterState = { prevPoint: latlngPrev, nextPoint: latlngNext, newSection: calculatedPoints };
+                    const afterState = { prevPoint: latlngPrev1, nextPoint: latlngNext1, newSection: calculatedPoints };
                     execute(new DoubleClickPoint2RemoveIt(stageRef, iRef, jRef, beforeState, afterState));
                 } else if (jRef === 0 && stageRef.points.length > 1) {     // First point of several
-                    const latlng0 = pointRef.marker.getLatLng();
+                    const latlng0 = pointRef.marker.getLatLng();      // Regtrieve coordinates of point following the clicked point
                     const calculatedPointsNext0 = stageRef.sections[0].polyline.getLatLngs();
 
                     const beforeState = { prevPoint: null, curPoint: latlng0, nextPoint: null, prevSection: null, nextSection: calculatedPointsNext0 };
                     const afterState = { prevPoint: null, nextPoint: null, newSection: null };
                     execute(new DoubleClickPoint2RemoveIt(stageRef, iRef, jRef, beforeState, afterState));
                 } else if (stageRef.points.length > 1) {       // Last point
-                    let latlngPrev0 = null;        // Initial position of previous point
-                    let latlngPrev = null;         // New position of previous point
                     const latlng0 = pointRef.marker.getLatLng();
-                    let latlngNext0 = null;        // Initial position of next point
-                    let latlngNext = null;         // New position of next point
                     const calculatedPointsPrev0 = stageRef.sections[jRef - 1].polyline.getLatLngs();
-                    const calculatedPointsNext0 = null;
-                    let calculatedPoints = null;
 
                     const beforeState = { prevPoint: null, curPoint: latlng0, nextPoint: null, prevSection: calculatedPointsPrev0, nextSection: null };
                     const afterState = { prevPoint: null, nextPoint: null, newSection: null };
@@ -8283,7 +8385,7 @@
 
                     if (!isDragging) {
                         isDragging = true;  // Register dragging in process
-                        context.suppressNextClick = true;
+                        //context.suppressNextClick = true;
                     
                         if (stageRef.infoPop)
                             stageRef.infoPop.remove();
@@ -8346,8 +8448,8 @@
 
                     let calculatedPoints1 = null;
                     let calculatedPoints2 = null;
-                    let prevPoint = null;
-                    let nextPoint = null;
+                    let prevPoint1 = null;
+                    let nextPoint1 = null;
                     if (context.routerProfile != 'crow') {    // When BRouter used
                         const pointBeforeLatlng = stageRef.points[jRef].marker.getLatLng();     // Retrieve preceding point's coordinates
                         const pointAfterLatlng = stageRef.points[jRef + 1].marker.getLatLng();  // Retrieve next point's coordinates
@@ -8387,12 +8489,26 @@
                         calculatedPoints2 = [closestPt].concat(calculatedPoints.slice(idx + 1));
                         calculatedPoints2 = improvePolyGeom(calculatedPoints2);    // Get rid of part of the points (not to handle too many data)
                         latlng = closestPt;
-                        prevPoint = calculatedPoints1[0];
-                        if (!prevPoint.alt || prevPoint.alt == null)    // Find alt if missing
-                            prevPoint = await fetchOpenMeteoElevation(prevPoint);
-                        nextPoint = calculatedPoints2[calculatedPoints2.length - 1];
-                        if (!nextPoint.alt || nextPoint.alt == null)    // Find alt if missing
-                            nextPoint = await fetchOpenMeteoElevation(nextPoint);
+
+                        // Prepare first point ajustment if needed
+                        prevPoint1 = calculatedPoints1[0];
+                        if (prevPoint0.lat.toFixed(4) === prevPoint1.lat.toFixed(4) && prevPoint0.lat.toFixed(4) === prevPoint1.lat.toFixed(4)) {
+                            prevPoint0 = null;
+                            prevPoint1 = null;
+                        } else {
+                            if (!prevPoint1.alt || prevPoint1.alt == null)    // Find alt if missing
+                                prevPoint1 = await fetchOpenMeteoElevation(prevPoint1);
+                        }
+
+                        // Prepare last point ajustment if needed
+                        nextPoint1 = calculatedPoints2[calculatedPoints2.length - 1];
+                        if (nextPoint0.lat.toFixed(4) === nextPoint1.lat.toFixed(4) && nextPoint0.lat.toFixed(4) === nextPoint1.lat.toFixed(4)) {
+                            nextPoint0 = null;
+                            nextPoint1 = null;
+                        } else {
+                            if (!nextPoint1.alt || nextPoint1.alt == null)    // Find alt if missing
+                                nextPoint1 = await fetchOpenMeteoElevation(nextPoint1);
+                        } 
                     } else {    // When BRouter not used, prepare set of points
                         latlng = await fetchOpenMeteoElevation(latlng);
                         calculatedPoints1 = [stageRef.points[jRef].marker.getLatLng(), latlng];
@@ -8406,7 +8522,7 @@
                     const beforeState = { section: calculatedPoints0, 
                         prevPoint: prevPoint0, nextPoint: nextPoint0 };
                     const afterState = { point: latlng, prevSection: calculatedPoints1, nextSection: calculatedPoints2,
-                        prevPoint: prevPoint, nextPoint: nextPoint };
+                        prevPoint: prevPoint1, nextPoint: nextPoint1 };
                     execute(new DragNDropSection2BreakIt(stageRef, iRef, jRef, beforeState, afterState));
 
                     cleanupDrag();
@@ -9262,10 +9378,12 @@
                 
             // Remove section
             if (stage.sections.length > 0) {
+                const stageDistAfter = stage.sections[stage.sections.length - 1].sectionDist;
                 for (const { target, type, handler } of stage.sections[stage.sections.length - 1].evtList)    // Remove event listeners
                     target.removeEventListener(type, handler);
                 stage.sections[stage.sections.length - 1].polyline.remove();
                 stage.sections.pop();   // Remove section from stage
+                stage.distance -= stageDistAfter;
             }
         
             // Restore previous point's and previous section's positions
@@ -9275,14 +9393,18 @@
                     let latlngs = stage.sections[stage.sections.length - 1].polyline.getLatLngs()
                     latlngs[latlngs.length - 1] = this.before.previousPoint;
                     stage.sections[stage.sections.length - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[stage.sections.length - 1].segmentDists;
+                    const segDistBefore = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    const segDistAfter = segDists[segDists.length - 1];
+                    segDists[segDists.length - 1] = segDistBefore;
+                    stage.sections[stage.sections.length - 1].sectionDist = stage.sections[stage.sections.length - 1].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;
                 }
             }
 
             if (stage.points.length > 0) {
                 // Update distance
                 if (stage.points.length > 1) {  // When not first point
-                    stage.distance = calculateStageDistance(stage);    // Update stage distance
-
                     [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update ascent and descent for the stage
                 } else {    // Single point
                     stage.distance = 0;
@@ -9334,12 +9456,18 @@
             }
 
             // Adjust previous point's and previous section's positions using BRouter response
-            if (this.after.previousPoint != null) {
+            if (this.before.previousPoint != null && this.after.previousPoint != null && stage.points.length > 0) {
                 stage.points[stage.points.length - 1].marker.setLatLng(this.after.previousPoint); // Adjust last point's position
                 if (stage.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     let latlngs = stage.sections[stage.sections.length - 1].polyline.getLatLngs()
                     latlngs[latlngs.length - 1] = this.after.previousPoint;
                     stage.sections[stage.sections.length - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[stage.sections.length - 1].segmentDists;
+                    const segDistBefore = segDists[segDists.length - 1];
+                    const segDistAfter = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    segDists[segDists.length - 1] = segDistAfter;
+                    stage.sections[stage.sections.length - 1].sectionDist = stage.sections[stage.sections.length - 1].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
 
@@ -9365,12 +9493,16 @@
 
             // Add a section and update distance
             if (stage.points.length > 1) {  // When not first point
-                const newPolyline = L.polyline(this.after.newPoints).addTo(map);    // Create polyline to represent section on the map                   
-                stage.sections.push({polyline: newPolyline, evtList:[]});    // Add section to stage
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.newPoints);
+                const newPolyline = L.polyline(this.after.newPoints).addTo(map);    // Create polyline to represent section on the map   
+                // Add section to stage                
+                stage.sections.push({polyline: newPolyline, segmentDists: segmentDistsAfter, sectionDist: sectionDistAfter, routerProfile: context.routerProfile, evtList: []});
 
                 setSection4Edit(stageIdx, stage.sections.length - 1);    // Set new section's layout and event listeners for edit mode
         
-                stage.distance = calculateStageDistance(stage);    // Update stage distance
+                stage.distance += sectionDistAfter;    // Update stage distance
 
                 [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update ascent and descent for the stage
             }
@@ -9479,10 +9611,13 @@
             stages.splice(stageIdx2, 0, stage2);
 
             if (this.after.linkSectionLatlngs != null) {
-                for (const { target, type, handler } of stage.sections[stage.sections.length - this.before.afterStageSectNb - 1].evtList)
+                const idx = stage.sections.length - this.before.afterStageSectNb - 1;
+                for (const { target, type, handler } of stage.sections[idx].evtList)
                     target.removeEventListener(type, handler);
-                stage.sections[stage.sections.length - this.before.afterStageSectNb - 1].polyline.remove();
-                stage.sections.splice(stage.sections.length - this.before.afterStageSectNb - 1, 1);
+                stage.sections[idx].polyline.remove();
+                const sectionDist = stage.sections[idx].sectionDist; 
+                stage.sections.splice(idx, 1);
+                stage.distance -= sectionDist;
             } else {
                 const newMarker = L.marker(stage.points[stage.sections.length - this.before.afterStageSectNb].marker.getLatLng(), {
                     icon: getCircleIcon(stage.color, 'light'),
@@ -9491,12 +9626,7 @@
                     autoPan: false,
                     bubblingMouseEvents: true
                 }).addTo(map);
-                stage.points.splice(stage.sections.length - this.before.afterStageSectNb, 0, {
-                    name: null,
-                    color: null,
-                    marker: newMarker, 
-                    evtList: [] 
-                });
+                stage.points.splice(stage.sections.length - this.before.afterStageSectNb, 0, { marker: newMarker, evtList: [] });
             }
 
             const splicePos = stage.sections.length - this.before.afterStageSectNb;
@@ -9504,6 +9634,7 @@
             const movedPoints = stage.points.splice(splicePos + 1);
             stage.sections.splice(splicePos);
             stage.points.splice(splicePos + 1);
+            stage.distance -= stage2.distance;
 
             stage2.sections.push(...movedSections);     // Merge the sections of the two stages
             stage2.points.push(...movedPoints);     // Merge the points of the two stages
@@ -9513,9 +9644,14 @@
                 stage.points[stage.points.length - 1].marker.setLatLng(this.before.beforePointLatlng); // Adjust last point's position
                 if (stage.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     const latlngs = stage.sections[stage.sections.length - 1].polyline.getLatLngs();
-                    latlngs.pop();
-                    latlngs.push(this.before.beforePointLatlng);
+                    latlngs[latlngs.length - 1] = this.before.beforePointLatlng;
                     stage.sections[stage.sections.length - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[stage.sections.length - 1].segmentDists;
+                    const segDistBefore = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    const segDistAfter = segDists[segDists.length - 1];
+                    segDists[segDists.length - 1] = segDistBefore;
+                    stage.sections[stage.sections.length - 1].sectionDist = stage.sections[stage.sections.length - 1].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;
                 }                            
             }
 
@@ -9524,9 +9660,14 @@
                 stage2.points[0].marker.setLatLng(this.before.afterPointLatlng); // Adjust first point's position
                 if (stage2.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     let latlngs = stage2.sections[0].polyline.getLatLngs();
-                    latlngs.shift();
-                    latlngs.unshift(this.before.afterPointLatlng);
+                    latlngs[0] = this.before.afterPointLatlng;
                     stage2.sections[0].polyline.setLatLngs(latlngs);
+                    const segDists = stage2.sections[0].segmentDists;
+                    const segDistBefore = haversine(latlngs[0], latlngs[1]);
+                    const segDistAfter = segDists[0];
+                    segDists[0] = segDistBefore;
+                    stage2.sections[0].sectionDist = stage2.sections[0].sectionDist - segDistAfter + segDistBefore;
+                    stage2.distance = stage2.distance - segDistAfter + segDistBefore;
                 }
             }
 
@@ -9538,8 +9679,6 @@
             setStg4NonEdt(stageIdx2, false);    // Set new stage layout and event listeners for edit mode
 
             removeStageMapNChartMarkers();
-
-            stage.distance = calculateStageDistance(stage);   // Calculate stage distance
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate stage ascent and descent
                 
@@ -9581,9 +9720,14 @@
                 stage.points[stage.points.length - 1].marker.setLatLng(this.after.beforePointLatlng); // Adjust last point's position
                 if (stage.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     const latlngs = stage.sections[stage.sections.length - 1].polyline.getLatLngs();
-                    latlngs.pop();
-                    latlngs.push(this.after.beforePointLatlng);
+                    latlngs[latlngs.length - 1] = this.after.beforePointLatlng;
                     stage.sections[stage.sections.length - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[stage.sections.length - 1].segmentDists;
+                    const segDistBefore = segDists[segDists.length - 1];
+                    const segDistAfter = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    segDists[segDists.length - 1] = segDistAfter;
+                    stage.sections[stage.sections.length - 1].sectionDist = stage.sections[stage.sections.length - 1].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }                            
             }
 
@@ -9592,15 +9736,27 @@
                 stage2.points[0].marker.setLatLng(this.after.afterPointLatlng); // Adjust first point's position
                 if (stage2.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     let latlngs = stage2.sections[0].polyline.getLatLngs();
-                    latlngs.shift();
-                    latlngs.unshift(this.after.afterPointLatlng);
+                    latlngs[0] = this.after.afterPointLatlng;
                     stage2.sections[0].polyline.setLatLngs(latlngs);
+                    const segDists = stage2.sections[0].segmentDists;
+                    const segDistBefore = segDists[0];
+                    const segDistAfter = haversine(latlngs[0], latlngs[1]);
+                    segDists[0] = segDistAfter;
+                    stage2.sections[0].sectionDist = stage.sections[0].sectionDist - segDistBefore + segDistAfter;
+                    stage2.distance = stage2.distance - segDistBefore + segDistAfter;
                 }
             }
 
             if (this.after.linkSectionLatlngs != null) {
                 const newPolyline = L.polyline(this.after.linkSectionLatlngs).addTo(map);
-                stage.sections.push({polyline: newPolyline, evtList: []});
+                stage.sections.push({ polyline: newPolyline, evtList: [] });
+                stage.sections[stage.sections.length - 1].routerProfile = stage.sections[stage.sections.length - 2].routerProfile;
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.linkSectionLatlngs);
+                stage.sections[stage.sections.length - 1].segmentDists = segmentDistsAfter;
+                stage.sections[stage.sections.length - 1].sectionDist = sectionDistAfter;
+                stage.distance += sectionDistAfter;
             } else {
                 for (const { target, type, handler } of stage2.points[0].evtList)
                     target.removeEventListener(type, handler);
@@ -9610,7 +9766,8 @@
 
             stage.sections.push(...stage2.sections);     // Merge the sections of the two stages
             stage.points.push(...stage2.points);     // Merge the points of the two stages
-            stageIdx = stages.indexOf(stage);
+
+            stage.distance += stage2.distance;
 
             // Remove all sections and all points from stage2
             stage2.points.length = 0;
@@ -9627,8 +9784,6 @@
             setEnv4EdtStg(stageIdx);    // Set new stage layout and event listeners for edit mode
 
             removeStageMapNChartMarkers();
-
-            stage.distance = calculateStageDistance(stage);   // Calculate stage distance
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate stage ascent and descent
                 
@@ -9681,7 +9836,9 @@
                 for (const { target, type, handler } of stage.sections[this.before.beforeStageSectNb].evtList)
                     target.removeEventListener(type, handler);
                 stage.sections[this.before.beforeStageSectNb].polyline.remove();
+                const sectionDist = stage.sections[this.before.beforeStageSectNb].sectionDist;
                 stage.sections.splice(this.before.beforeStageSectNb, 1);
+                stage.distance -= sectionDist;
             } else {
                 const newMarker = L.marker(stage.points[this.before.beforeStageSectNb].marker.getLatLng(), {
                     icon: getStageStartIcon('green', stage.color, 'light'),
@@ -9704,9 +9861,14 @@
                 stage2.points[stage2.points.length - 1].marker.setLatLng(this.before.beforePointLatlng); // Adjust last point's position
                 if (stage2.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     const latlngs = stage2.sections[stage2.sections.length - 1].polyline.getLatLngs();
-                    latlngs.pop();
-                    latlngs.push(this.before.beforePointLatlng);
+                    latlngs[latlngs.length - 1] = this.before.beforePointLatlng;
                     stage2.sections[stage2.sections.length - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage2.sections[stage2.sections.length - 1].segmentDists;
+                    const segDistBefore = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    const segDistAfter = segDists[segDists.length - 1];
+                    segDists[segDists.length - 1] = segDistBefore;
+                    stage2.sections[stage2.sections.length - 1].sectionDist = stage2.sections[stage2.sections.length - 1].sectionDist - segDistAfter + segDistBefore;
+                    stage2.distance = stage2.distance - segDistAfter + segDistBefore;
                 }                            
             }
 
@@ -9715,11 +9877,18 @@
                 stage.points[0].marker.setLatLng(this.before.afterPointLatlng); // Adjust first point's position
                 if (stage.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     let latlngs = stage.sections[0].polyline.getLatLngs();
-                    latlngs.shift();
-                    latlngs.unshift(this.before.afterPointLatlng);
+                    latlngs[0] = this.before.afterPointLatlng;
                     stage.sections[0].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[0].segmentDists;
+                    const segDistBefore = haversine(latlngs[0], latlngs[1]);
+                    const segDistAfter = segDists[0];
+                    segDists[0] = segDistBefore;
+                    stage.sections[0].sectionDist = stage.sections[0].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;
                 }
             }
+
+            stage.distance -= stage2.distance
 
             stageIdx = stages.indexOf(stage);
             context.editedStage = stageIdx;
@@ -9729,8 +9898,6 @@
             setStg4NonEdt(stageIdx2, false);    // Set new stage layout and event listeners for edit mode
 
             removeStageMapNChartMarkers();
-
-            stage.distance = calculateStageDistance(stage);   // Calculate stage distance
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate stage ascent and descent
                 
@@ -9772,9 +9939,14 @@
                 stage2.points[stage2.points.length - 1].marker.setLatLng(this.after.beforePointLatlng); // Adjust last point's position
                 if (stage2.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     const latlngs = stage2.sections[stage2.sections.length - 1].polyline.getLatLngs();
-                    latlngs.pop();
-                    latlngs.push(this.after.beforePointLatlng);
+                    latlngs[latlngs.length - 1] = this.after.beforePointLatlng;
                     stage2.sections[stage2.sections.length - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage2.sections[stage2.sections.length - 1].segmentDists;
+                    const segDistBefore = segDists[segDists.length - 1];
+                    const segDistAfter = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    segDists[segDists.length - 1] = segDistAfter;
+                    stage2.sections[stage2.sections.length - 1].sectionDist = stage2.sections[stage2.sections.length - 1].sectionDist - segDistBefore + segDistAfter;
+                    stage2.distance = stage2.distance - segDistBefore + segDistAfter;
                 }                            
             }
 
@@ -9783,15 +9955,27 @@
                 stage.points[0].marker.setLatLng(this.after.afterPointLatlng); // Adjust first point's position
                 if (stage.sections.length > 0) { // When there are sections in the stage, adjust last section's end position
                     let latlngs = stage.sections[0].polyline.getLatLngs();
-                    latlngs.shift();
-                    latlngs.unshift(this.after.afterPointLatlng);
+                    latlngs[0] = this.after.afterPointLatlng;
                     stage.sections[0].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[0].segmentDists;
+                    const segDistBefore = segDists[0];
+                    const segDistAfter = haversine(latlngs[0], latlngs[1]);
+                    segDists[0] = segDistAfter;
+                    stage.sections[0].sectionDist = stage.sections[0].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
 
             if (this.after.linkSectionLatlngs != null) {
                 const newPolyline = L.polyline(this.after.linkSectionLatlngs).addTo(map);
                 stage.sections.unshift({polyline: newPolyline, evtList: []});
+                stage.sections[0].routerProfile = stage.sections[1].routerProfile;
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.linkSectionLatlngs);
+                stage.sections[0].segmentDists = segmentDistsAfter;
+                stage.sections[0].sectionDist = sectionDistAfter;
+                stage.distance += sectionDistAfter;
             } else {
                 for (const { target, type, handler } of stage2.points[stage2.points.length - 1].evtList)
                     target.removeEventListener(type, handler);
@@ -9801,6 +9985,8 @@
 
             stage.sections.unshift(...stage2.sections);     // Merge the sections of the two stages
             stage.points.unshift(...stage2.points);     // Merge the points of the two stages
+
+            stage.distance += stage2.distance;
 
             // Remove all sections and all points from stage2
             stage2.points.length = 0;
@@ -9817,8 +10003,6 @@
             setEnv4EdtStg(stageIdx);    // Set new stage layout and event listeners for edit mode
 
             removeStageMapNChartMarkers();
-
-            stage.distance = calculateStageDistance(stage);   // Calculate stage distance
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate stage ascent and descent
                 
@@ -9898,7 +10082,7 @@
             setEnv4EdtStg(stageIdx);    // Set stage layout and event listeners for edit mode
             context.editedStage = stageIdx;
 
-            stage.distance = calculateStageDistance(stage);   // Calculate old stage distance
+            stage.distance += this.stageRemoved.distance;   // Calculate stage distance
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate old stage ascent and descent
                 
@@ -9967,12 +10151,22 @@
             setStg4NonEdt(stageIdx, false);    // Set old stage layout and event listeners for edit mode
             setStg4Edt(stageIdx + 1);    // Set new stage layout and event listeners for edit mode
 
-            stage.distance = calculateStageDistance(stage);   // Calculate old stage distance
+            // Update stage distances
+            if (!stageRestored) {
+                let stage2Dist = 0;
+                stage2.sections.forEach(section => {
+                    stage2Dist += section.sectionDist;
+                });
+                stage2.distance = stage2Dist;
+            }
+
+            stage.distance -= stage2.distance;
+
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate old stage ascent and descent
+
             updateStageDataNProfile(stage, false);
 
             if (!stageRestored) {
-                stage2.distance = calculateStageDistance(stage2);  // Calculate new stage distance
                 [stage2.ascent, stage2.descent] = calculateAscentAndDescent(stage2);    // Calculate new stage ascent and descent
             }
             updateStageDataNProfile(stage2, true);
@@ -10054,7 +10248,7 @@
             setEnv4EdtStg(stageIdx);    // Set new stage layout and event listeners for edit mode
             context.editedStage = stageIdx;
 
-            stage.distance = calculateStageDistance(stage);   // Calculate old stage distance
+            stage.distance += this.stageRemoved.distance;   // Calculate stage distance
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate old stage ascent and descent
                 
@@ -10109,9 +10303,15 @@
             const polyline2 = L.polyline(this.after.section2).addTo(map);
             polyline2.setStyle({ color: stage.color });
             stage2.sections.push({polyline: polyline2, evtList: []});   // Add section to new stage
-
-            stage2.sections.push(...movedSections);
+            let segmentDistsAfter = null;
+            let sectionDistAfter = null;
+            [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.section2);
+            stage2.sections[0].segmentDists = segmentDistsAfter;
+            stage2.sections[0].sectionDist = sectionDistAfter;
+            stage2.sections[0].routerProfile = section.routerProfile;
             
+            stage2.sections.push(...movedSections);
+
             const newMarker2 = L.marker(this.after.point, {
                 icon: getCircleIcon(stage.color, 'light'),
                 pane: 'markerEditPane',
@@ -10127,7 +10327,12 @@
                 stage2.name = stage.name + ' (2)';
                         
             section.polyline.setLatLngs(this.after.section1);
-            
+            segmentDistsAfter = null;
+            sectionDistAfter = null;
+            [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.section1);
+            section.segmentDists = segmentDistsAfter;
+            section.sectionDist = sectionDistAfter;
+
             const newMarker1 = L.marker(this.after.point, {
                 icon: getCircleIcon(stage.color, 'light'),
                 pane: 'markerEditPane',
@@ -10140,12 +10345,20 @@
             setStg4NonEdt(stageIdx, false);    // Set old stage layout and event listeners for edit mode
             setEnv4EdtStg(stageIdx + 1);    // Set new stage layout and event listeners for edit mode
 
-            stage.distance = calculateStageDistance(stage);   // Calculate old stage distance
+            // Update stage distances
+            if (!stageRestored) {
+                let stage2Dist = 0;
+                stage2.sections.forEach(section => {
+                    stage2Dist += section.sectionDist;
+                });
+                stage2.distance = stage2Dist;
+            }
+
+            stage.distance -= stage2.distance;   // Calculate old stage distance
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate old stage ascent and descent
             updateStageDataNProfile(stage, false);
 
             if (!stageRestored) {
-                stage2.distance = calculateStageDistance(stage2);  // Calculate new stage distance
                 [stage2.ascent, stage2.descent] = calculateAscentAndDescent(stage2);    // Calculate new stage ascent and descent
             }
             updateStageDataNProfile(stage2, true);
@@ -10200,6 +10413,13 @@
             if (this.before.section != null) {
                 const newPolyline = L.polyline(this.before.section).addTo(map);
                 stage.sections = [{ polyline: newPolyline, evtList: [] }].concat(stage.sections);
+                let segmentDistsBefore = null;
+                let sectionDistBefore = null;
+                [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.section);
+                stage.sections[0].segmentDists = segmentDistsBefore;
+                stage.sections[0].sectionDist = sectionDistBefore;
+                stage.sections[0].routerProfile = this.before.routerProfile;
+                stage.distance = stage.distance + sectionDistBefore;
                 setSection4Edit(stageIdx, 0);
             }
             
@@ -10213,8 +10433,6 @@
                     stage.points[1].marker.setIcon(getStageEndIcon('red', stage.color, 'light'));
             } else 
                     stage.points[0].marker.setIcon(getStageStartEndIcon('purple', stage.color, 'light'));
-
-            stage.distance = calculateStageDistance(stage);   // Update stage distance
 
             // Calculate/update stage ascent/descent
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
@@ -10254,8 +10472,11 @@
             stage.points[0].marker.remove();
             stage.points.shift();
             if (this.before.section != null) {
+                const sectDistBefore = stage.sections[0].sectionDist;
+                this.before.routerProfile = stage.sections[0].routerProfile;
                 stage.sections[0].polyline.remove();
                 stage.sections.shift();
+                stage.distance = stage.distance - sectDistBefore;
             }
 
             if (context.stageProfileControl && stage.points.length < 2 ) {
@@ -10281,8 +10502,6 @@
                     stage.points[0].marker.setIcon(getStageEndIcon('red', stage.color, 'light'));
                 else
                     stage.points[0].marker.setIcon(getStageStartEndIcon('purple', stage.color, 'light'));
-
-                stage.distance = calculateStageDistance(stage);   // Update stage distance
 
                 // Calculate/update stage ascent/descent
                 [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
@@ -10354,6 +10573,13 @@
             if (this.before.section != null) {
                 const newPolyline = L.polyline(this.before.section).addTo(map);
                 stage.sections.push({ polyline: newPolyline, evtList: [] });
+                let segmentDistsBefore = null;
+                let sectionDistBefore = null;
+                [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.section);
+                stage.sections[stage.sections.length - 1].segmentDists = segmentDistsBefore;
+                stage.sections[stage.sections.length - 1].sectionDist = sectionDistBefore;
+                stage.sections[stage.sections.length - 1].routerProfile = this.before.routerProfile;
+                stage.distance = stage.distance + sectionDistBefore;
                 setSection4Edit(stageIdx, stage.sections.length - 1);
             }
             
@@ -10367,8 +10593,6 @@
                     stage.points[stage.points.length - 2].marker.setIcon(getStageStartIcon('green', stage.color, 'light'));
             } else 
                     stage.points[stage.points.length - 1].marker.setIcon(getStageStartEndIcon('purple', stage.color, 'light'));
-
-            stage.distance = calculateStageDistance(stage);   // Update stage distance
 
             // Calculate/update stage ascent/descent
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
@@ -10408,8 +10632,11 @@
             stage.points[stage.points.length - 1].marker.remove();
             stage.points.pop();
             if (this.before.section != null) {
+                const sectDistBefore = stage.sections[stage.sections.length - 1].sectionDist;
+                this.before.routerProfile = stage.sections[stage.sections.length - 1].routerProfile;
                 stage.sections[stage.sections.length - 1].polyline.remove();
                 stage.sections.pop();
+                stage.distance = stage.distance - sectDistBefore;
             }
             
             if (context.stageProfileControl && stage.points.length < 2 ) {
@@ -10435,8 +10662,6 @@
                     stage.points[stage.points.length - 1].marker.setIcon(getStageEndIcon('red', stage.color, 'light'));
                 else
                     stage.points[stage.points.length - 1].marker.setIcon(getStageStartEndIcon('purple', stage.color, 'light'));
-
-                stage.distance = calculateStageDistance(stage);   // Update stage distance
 
                 // Calculate/update stage ascent/descent
                 [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
@@ -10515,8 +10740,6 @@
 
             setEnv4EdtStg(stageIdx);
 
-            stage.distance = calculateStageDistance(stage);    // Update stage distance
-
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update ascent and descent for the stage
                   
             updateStageDataNProfile(stage, true);  // Update information to be displayed about the stage        
@@ -10554,7 +10777,6 @@
                         target.removeEventListener(type, handler);
                     delete point.evtList;
                 }
-                stage.points.length = 0;
             }
             if (stage.sections) {
                 for (const section of stage.sections) {
@@ -10565,7 +10787,6 @@
                         target.removeEventListener(type, handler);
                     delete section.evtList;
                 }
-                stage.sections.length = 0;
             }
 
             if (stage.infoPop)
@@ -10649,11 +10870,26 @@
                 
             // Restore sections before and after restored point
             if (this.before.prevSection != null) {
-                if (stage.sections.length > this.pointIdx - 1)
-                    stage.sections[this.pointIdx - 1].polyline.setLatLngs(this.before.prevSection);    // Restore section to stage
-                else {
+                if (stage.sections.length > this.pointIdx - 1) {
+                    stage.sections[this.pointIdx - 1].polyline.setLatLngs(this.before.prevSection);    // Restore section to stag
+                    let sectionDistAfter = stage.sections[this.pointIdx - 1].sectionDist; 
+                    let segmentDistsBefore = null;
+                    let sectionDistBefore = null;
+                    [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.prevSection);
+                    stage.sections[this.pointIdx - 1].segmentDists = segmentDistsBefore;
+                    stage.sections[this.pointIdx - 1].sectionDist = sectionDistBefore;
+                    stage.sections[this.pointIdx - 1].routerProfile = this.before.routerProfile;
+                    stage.distance = stage.distance - sectionDistAfter + sectionDistBefore;
+                } else {
                     const newPolyline = L.polyline(this.before.prevSection).addTo(map);    // Create polyline to represent section on the map                   
-                    stage.sections.push({polyline: newPolyline, evtList:[]});    // Add section to stage
+                    stage.sections.splice(this.pointIdx - 1, 0, {polyline: newPolyline, evtList:[]});    // Add section to stage
+                    let segmentDistsBefore = null;
+                    let sectionDistBefore = null;
+                    [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.prevSection);
+                    stage.sections[this.pointIdx - 1].segmentDists = segmentDistsBefore;
+                    stage.sections[this.pointIdx - 1].sectionDist = sectionDistBefore;
+                    stage.sections[this.pointIdx - 1].routerProfile = this.before.prevSectionRouterProfile
+                    stage.distance = stage.distance + sectionDistBefore;
 
                     setSection4Edit(stageIdx, this.pointIdx - 1);    // Set new section's layout and event listeners for edit mode
                 }
@@ -10662,6 +10898,13 @@
             if (this.before.nextSection != null) {
                 const newPolyline = L.polyline(this.before.nextSection).addTo(map);    // Create polyline to represent section on the map                   
                 stage.sections.splice(this.pointIdx, 0, {polyline: newPolyline, evtList:[]});    // Add section to stage
+                let segmentDistsBefore = null;
+                let sectionDistBefore = null;
+                [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.nextSection);
+                stage.sections[this.pointIdx].segmentDists = segmentDistsBefore;
+                stage.sections[this.pointIdx].sectionDist = sectionDistBefore;
+                stage.sections[this.pointIdx].routerProfile = this.before.nextSectionRouterProfile
+                stage.distance = stage.distance + sectionDistBefore;
 
                 setSection4Edit(stageIdx, this.pointIdx);    // Set new section's layout and event listeners for edit mode
             }
@@ -10672,9 +10915,14 @@
                 if (stage.sections[this.pointIdx - 2]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx - 2].polyline.getLatLngs()
-                    latlngs.pop();
-                    latlngs.push(this.before.prevPoint);
+                    latlngs[latlngs.length - 1] = this.before.prevPoint;
                     stage.sections[this.pointIdx - 2].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx - 2].segmentDists;
+                    const segDistBefore = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    const segDistAfter = segDists[segDists.length - 1];
+                    segDists[segDists.length - 1] = segDistBefore;
+                    stage.sections[this.pointIdx - 2].sectionDist = stage.sections[this.pointIdx - 2].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;                
                 }
             }
                         
@@ -10684,14 +10932,16 @@
                 if (stage.sections[this.pointIdx + 1]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx + 1].polyline.getLatLngs()
-                    latlngs.shift();
-                    latlngs = [this.before.nextPoint].concat(latlngs);
+                    latlngs[0] = this.before.nextPoint;
                     stage.sections[this.pointIdx + 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx + 1].segmentDists;
+                    const segDistBefore = haversine(latlngs[0], latlngs[1]);
+                    const segDistAfter = segDists[0];
+                    segDists[0] = segDistBefore;
+                    stage.sections[this.sectionIdx + 2].sectionDist = stage.sections[this.pointIdx + 1].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;
                 }
             }
-
-            // Update stage's distance
-            stage.distance = calculateStageDistance(stage);
 
             // Calculate/update stage ascent/descent
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
@@ -10728,25 +10978,35 @@
                 if (stage.sections[this.pointIdx - 2]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx - 2].polyline.getLatLngs()
-                    latlngs.pop();
-                    latlngs.push(this.after.prevPoint);
+                    latlngs[latlngs.length - 1] = this.after.prevPoint;
                     stage.sections[this.pointIdx - 2].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx - 2].segmentDists;
+                    const segDistBefore = segDists[segDists.length - 1];
+                    const segDistAfter = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    segDists[segDists.length - 1] = segDistAfter;
+                    stage.sections[this.pointIdx - 2].sectionDist = stage.sections[this.pointIdx - 2].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
-                        
+
             // Adjust next point's and next section's positions
             if (this.after.nextPoint != null) {
                 stage.points[this.pointIdx + 1].marker.setLatLng(this.after.nextPoint);
                 if (stage.sections[this.pointIdx + 1]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx + 1].polyline.getLatLngs()
-                    latlngs.shift();
-                    latlngs = [latlngNext].concat(latlngs);
+                    latlngs[0] = this.after.nextPoint;
                     stage.sections[this.pointIdx + 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx + 1].segmentDists;
+                    const segDistBefore = segDists[0];
+                    const segDistAfter = haversine(latlngs[0], latlngs[1]);
+                    segDists[0] = segDistAfter;
+                    stage.sections[this.pointIdx + 1].sectionDist = stage.sections[this.pointIdx + 1].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
 
-            // Remove event listeners on point and following sections
+            // Remove event listeners on point and following section
             if (this.before.nextSection != null) {
                 for (const { target, type, handler } of stage.sections[this.pointIdx].evtList)
                     target.removeEventListener(type, handler);
@@ -10769,14 +11029,28 @@
                 
             // Remove preceding and following sections and replace them with a single section
             if (this.before.nextSection != null) {
+                this.before.nextSectionRouterProfile = stage.sections[this.pointIdx].routerProfile;
+                const sectionDistBefore = stage.sections[this.pointIdx].sectionDist;
                 stage.sections[this.pointIdx].polyline.remove();
                 stage.sections.splice(this.pointIdx, 1);
+                stage.distance = stage.distance - sectionDistBefore;
             }
             if (this.before.prevSection != null && this.before.nextSection != null) {
+                this.before.prevSectionRouterProfile = stage.sections[this.pointIdx - 1].routerProfile;
+                const sectionDistBefore = stage.sections[this.pointIdx - 1].sectionDist;
                 stage.sections[this.pointIdx - 1].polyline.setLatLngs(this.after.newSection);
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.newSection);
+                stage.sections[this.pointIdx - 1].segmentDists = segmentDistsAfter;
+                stage.sections[this.pointIdx - 1].sectionDist = sectionDistAfter;
+                stage.sections[this.pointIdx - 1].routerProfile = context.routerProfile;
+                stage.distance = stage.distance - sectionDistBefore + sectionDistAfter;
             } else if (this.before.prevSection != null) {
+                const sectionDistBefore = stage.sections[this.pointIdx - 1].sectionDist;
                 stage.sections[this.pointIdx - 1].polyline.remove();
                 stage.sections.splice(this.pointIdx - 1, 1);
+                stage.distance = stage.distance - sectionDistBefore;
             }
             if (this.before.prevSection === null && this.before.nextSection === null) {
                 // Remove information popup
@@ -10808,9 +11082,6 @@
             } else if (context.stageProfileControl) {
                 removeStageMapNChartMarkers();
             }
-
-            // Update stage's distance
-            stage.distance = calculateStageDistance(stage);
 
             // Calculate/update stage ascent/descent
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
@@ -10917,14 +11188,18 @@
             // Remove section
             for (const { target, type, handler } of stage.sections[this.sectionIdx + 1].evtList)    // Remove event listeners
                 target.removeEventListener(type, handler);
+            
             stage.sections[this.sectionIdx + 1].polyline.remove();
             stage.sections.splice(this.sectionIdx + 1, 1);   // Remove section from stage
         
             // Restore previous section
             stage.sections[this.sectionIdx].polyline.setLatLngs(this.before.sectionPoints);
-
-            stage.distance = calculateStageDistance(stage);    // Update stage distance
-
+            let segmentDistsBefore = null;
+            let sectionDistBefore = null;
+            [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.sectionPoints);
+            stage.sections[this.sectionIdx].segmentDists = segmentDistsBefore;
+            stage.sections[this.sectionIdx].sectionDist = sectionDistBefore;
+            
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update ascent and descent for the stage
                   
             updateStageDataNProfile(stage, true);  // Update information to be displayed about the stage        
@@ -10949,8 +11224,18 @@
             latlngs1.push(this.after.newPoint);  // Add the clicked point
             const latlngs2 = [this.after.newPoint].concat(this.before.sectionPoints.slice(this.after.prevPointIdx + 1)); // Retrieve the point after the closest points and concat the clicked point at the beginning
             section.polyline.setLatLngs(latlngs1);   // Update the section with the points before and up to the clicked point
+            let segmentDistsAfter = null;
+            let sectionDistAfter = null;
+            [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(latlngs1);
+            section.segmentDists = segmentDistsAfter;
+            section.sectionDist = sectionDistAfter;
+
             // Insert a new section with the clicked point and the points after it                
             stage.sections.splice(this.sectionIdx + 1, 0, {polyline: L.polyline(latlngs2).addTo(map), evtList: []});
+            [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(latlngs2);
+            stage.sections[this.sectionIdx + 1].segmentDists = segmentDistsAfter;
+            stage.sections[this.sectionIdx + 1].sectionDist = sectionDistAfter;
+            stage.sections[this.sectionIdx + 1].routerProfile = section.routerProfile;
 
             setSection4Edit(stageIdx, this.sectionIdx + 1);    // Set new section's layout and event listeners for edit mode
                         
@@ -11002,11 +11287,29 @@
             point.marker.setLatLng(this.before.point);
             
             // Restore sections before and after restored point
-            if (this.before.prevSection != null)
+            if (this.before.prevSection != null) {
                 stage.sections[this.pointIdx - 1].polyline.setLatLngs(this.before.prevSection);
+                let sectionDistAfter = stage.sections[this.pointIdx - 1].sectionDist; 
+                let segmentDistsBefore = null;
+                let sectionDistBefore = null;
+                [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.prevSection);
+                stage.sections[this.pointIdx - 1].segmentDists = segmentDistsBefore;
+                stage.sections[this.pointIdx - 1].sectionDist = sectionDistBefore;
+                stage.sections[this.pointIdx - 1].routerProfile = this.before.routerProfilePrev;
+                stage.distance = stage.distance - sectionDistAfter + sectionDistBefore;
+            }
 
-            if (this.before.nextSection != null)
+            if (this.before.nextSection != null) {
                 stage.sections[this.pointIdx].polyline.setLatLngs(this.before.nextSection);
+                let sectionDistAfter = stage.sections[this.pointIdx].sectionDist; 
+                let segmentDistsBefore = null;
+                let sectionDistBefore = null;
+                [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.nextSection);
+                stage.sections[this.pointIdx].segmentDists = segmentDistsBefore;
+                stage.sections[this.pointIdx].sectionDist = sectionDistBefore;
+                stage.sections[this.pointIdx].routerProfile = this.before.routerProfileNext;
+                stage.distance = stage.distance - sectionDistAfter + sectionDistBefore;
+            }
 
             // Adjust previous point's and previous section's positions
             if (this.before.prevPoint != null) {
@@ -11014,9 +11317,14 @@
                 if (stage.sections[this.pointIdx - 2]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx - 2].polyline.getLatLngs()
-                    latlngs.pop();
-                    latlngs.push(this.before.prevPoint);
+                    latlngs[latlngs.length - 1] = this.before.prevPoint;
                     stage.sections[this.pointIdx - 2].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx - 2].segmentDists;
+                    const segDistBefore = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    const segDistAfter = segDists[segDists.length - 1];
+                    segDists[segDists.length - 1] = segDistBefore;
+                    stage.sections[this.pointIdx - 2].sectionDist = stage.sections[this.pointIdx - 2].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;                
                 }
             }
                         
@@ -11026,17 +11334,19 @@
                 if (stage.sections[this.pointIdx + 1]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx + 1].polyline.getLatLngs()
-                    latlngs.shift();
-                    latlngs = [this.before.nextPoint].concat(latlngs);
+                    latlngs[0] = this.before.nextPoint;
                     stage.sections[this.pointIdx + 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx + 1].segmentDists;
+                    const segDistBefore = haversine(latlngs[0], latlngs[1]);
+                    const segDistAfter = segDists[0];
+                    segDists[0] = segDistBefore;
+                    stage.sections[this.pointIdx + 1].sectionDist = stage.sections[this.pointIdx + 1].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;
                 }
             }
 
             removeStageMapNChartMarkers();
             
-            // Update stage's distance
-            stage.distance = calculateStageDistance(stage);
-
             // Calculate/update stage ascent/descent
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
             
@@ -11066,9 +11376,14 @@
                 if (stage.sections[this.pointIdx - 2]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx - 2].polyline.getLatLngs()
-                    latlngs.pop();
-                    latlngs.push(this.after.prevPoint);
+                    latlngs[latlngs.length - 1] = this.after.prevPoint;
                     stage.sections[this.pointIdx - 2].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx - 2].segmentDists;
+                    const segDistBefore = segDists[segDists.length - 1];
+                    const segDistAfter = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    segDists[segDists.length - 1] = segDistAfter;
+                    stage.sections[this.pointIdx - 2].sectionDist = stage.sections[this.pointIdx - 2].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
                         
@@ -11078,9 +11393,14 @@
                 if (stage.sections[this.pointIdx + 1]) {
                     // Remove previous coordinates and replace with new ones
                     let latlngs = stage.sections[this.pointIdx + 1].polyline.getLatLngs()
-                    latlngs.shift();
-                    latlngs = [this.after.nextPoint].concat(latlngs);
+                    latlngs[0] = this.after.nextPoint;
                     stage.sections[this.pointIdx + 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.pointIdx + 1].segmentDists;
+                    const segDistBefore = segDists[0];
+                    const segDistAfter = haversine(latlngs[0], latlngs[1]);
+                    segDists[0] = segDistAfter;
+                    stage.sections[this.pointIdx + 1].sectionDist = stage.sections[this.pointIdx + 1].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
 
@@ -11088,16 +11408,34 @@
             point.marker.setLatLng(this.after.point);
 
             // Change preceding and following sections
-            if (this.before.prevSection != null)
+            if (this.before.prevSection != null) {
+                this.before.routerProfilePrev = stage.sections[this.pointIdx - 1].routerProfile;               
                 stage.sections[this.pointIdx - 1].polyline.setLatLngs(this.after.prevSection).setStyle({ dashArray: null });
-            if (this.before.nextSection != null)
+                let sectionDistBefore = stage.sections[this.pointIdx - 1].sectionDist; 
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.prevSection);
+                stage.sections[this.pointIdx - 1].segmentDists = segmentDistsAfter;
+                stage.sections[this.pointIdx - 1].sectionDist = sectionDistAfter;
+                stage.sections[this.pointIdx - 1].routerProfile = context.routerProfile;
+                stage.distance = stage.distance - sectionDistBefore + sectionDistAfter;
+            }
+
+            if (this.before.nextSection != null) {
+                this.before.routerProfileNext = stage.sections[this.pointIdx].routerProfile;               
                 stage.sections[this.pointIdx].polyline.setLatLngs(this.after.nextSection).setStyle({ dashArray: null });
+                let sectionDistBefore = stage.sections[this.pointIdx].sectionDist; 
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.nextSection);
+                stage.sections[this.pointIdx].segmentDists = segmentDistsAfter;
+                stage.sections[this.pointIdx].sectionDist = sectionDistAfter;
+                stage.sections[this.pointIdx].routerProfile = context.routerProfile;
+                stage.distance = stage.distance - sectionDistBefore + sectionDistAfter;
+            }
 
             removeStageMapNChartMarkers();
             
-            // Update stage's distance
-            stage.distance = calculateStageDistance(stage);
-
             // Calculate/update stage ascent/descent
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);
             
@@ -11182,43 +11520,63 @@
             let section = stage.sections[this.sectionIdx];   // Find out section
 
             // Adjust previous point's and previous section's positions
-            if (this.before.prevPoint != null) {
+            if (this.before.prevPoint !== null & this.after.prevPoint !== null) {
                 stage.points[this.sectionIdx].marker.setLatLng(this.before.prevPoint);
                 if (stage.sections[this.sectionIdx - 1]) {
                     let latlngs = stage.sections[this.sectionIdx - 1].polyline.getLatLngs()
-                    latlngs.pop();
-                    latlngs.push(this.before.prevPoint);
+                    latlngs[latlngs.length - 1] = this.before.prevPoint;
                     stage.sections[this.sectionIdx - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.sectionIdx - 1].segmentDists;
+                    const segDistBefore = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    const segDistAfter = segDists[segDists.length - 1];
+                    segDists[segDists.length - 1] = segDistBefore;
+                    stage.sections[this.sectionIdx - 1].sectionDist = stage.sections[this.sectionIdx - 1].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;                
                 }
             }
 
             // Adjust next point's and next section's positions
-            if (this.before.nextPoint != null) {
+            if (this.before.nextPoint !== null && this.before.nextPoint !== null) {
                 stage.points[this.sectionIdx + 2].marker.setLatLng(this.before.nextPoint);
                 if (stage.sections[this.sectionIdx + 2]) {
                     let latlngs = stage.sections[this.sectionIdx + 2].polyline.getLatLngs()
-                    latlngs.shift();
-                    latlngs = [this.before.nextPoint].concat(latlngs);
+                    latlngs[0] = this.before.nextPoint;
                     stage.sections[this.sectionIdx + 2].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.sectionIdx + 2].segmentDists;
+                    const segDistBefore = haversine(latlngs[0], latlngs[1]);
+                    const segDistAfter = segDists[0];
+                    segDists[0] = segDistBefore;
+                    stage.sections[this.sectionIdx + 2].sectionDist = stage.sections[this.sectionIdx + 2].sectionDist - segDistAfter + segDistBefore;
+                    stage.distance = stage.distance - segDistAfter + segDistBefore;
                 }
             }
 
-            section.polyline.setLatLngs(this.before.section);    // Update the section with the points before and up to the clicked point
+            // Update the section with the points before and up to the clicked point
+            section.polyline.setLatLngs(this.before.section);
+            let sectionDistAfter = section.sectionDist; 
+            let segmentDistsBefore = null;
+            let sectionDistBefore = null;
+            [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(this.before.section);
+            section.segmentDists = segmentDistsBefore;
+            section.sectionDist = sectionDistBefore;
+            section.routerProfile = this.before.routerProfile;
+            stage.distance = stage.distance - sectionDistAfter + sectionDistBefore;
+
             // Remove next section
             for (const { target, type, handler } of stage.sections[this.sectionIdx + 1].evtList)    // Remove event listeners
                 target.removeEventListener(type, handler);
-            stage.sections[this.sectionIdx + 1].polyline.remove();                
+            stage.sections[this.sectionIdx + 1].polyline.remove();
+            sectionDistAfter = stage.sections[this.sectionIdx + 1].sectionDist;                
             stage.sections.splice(this.sectionIdx + 1, 1);
+            stage.distance = stage.distance - sectionDistAfter;
 
             for (const { target, type, handler } of stage.points[this.sectionIdx + 1].evtList)    // Remove event listeners
                 target.removeEventListener(type, handler);
             stage.points[this.sectionIdx + 1].marker.remove();
-            stage.points.splice(this.sectionIdx + 1, 1);   // Add new point to stage points
+            stage.points.splice(this.sectionIdx + 1, 1);   // Remove point from stage points
 
             removeStageMapNChartMarkers();
             
-            stage.distance = calculateStageDistance(stage);    // Update stage distance
-
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update ascent and descent for the stage
                   
             updateStageDataNProfile(stage, true);  // Update information to be displayed about the stage     
@@ -11238,11 +11596,36 @@
             }
 
             let section = stage.sections[this.sectionIdx];  // Find out section
-
+    
+            // Update the section with the points before and up to the clicked point
+            this.before.routerProfile = section.routerProfile;               
             section.polyline.setLatLngs(this.after.prevSection).setStyle({ dashArray: null });    // Update the section with the points before and up to the clicked point
-            // Insert a new section with the clicked point and the points after it                
+            let sectionDistBefore = section.sectionDist; 
+            let segmentDistsAfter = null;
+            let sectionDistAfter = null;
+            [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.prevSection);
+            section.segmentDists = segmentDistsAfter;
+            section.sectionDist = sectionDistAfter;
+            section.routerProfile = context.routerProfile;
+            //console.log("stageDistance init: " + stage.distance);
+            stage.distance = stage.distance - sectionDistBefore + sectionDistAfter;
+            //console.log("sectionDist1Before: " + sectionDistBefore);
+            //console.log("sectionDist1After: " + sectionDistAfter);
+            //console.log("stageDistance middle: " + stage.distance);
+            
+            // Insert a new section with the clicked point and the points after it
             const newPolyline = L.polyline(this.after.nextSection).addTo(map);
             stage.sections.splice(this.sectionIdx + 1, 0, {polyline: newPolyline, evtList: []});
+            section = stage.sections[this.sectionIdx + 1];
+            segmentDistsAfter = null;
+            sectionDistAfter = null;
+            [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(this.after.nextSection);
+            section.segmentDists = segmentDistsAfter;
+            section.sectionDist = sectionDistAfter;
+            section.routerProfile = context.routerProfile; 
+            stage.distance = stage.distance + sectionDistAfter;
+            //console.log("sectionDist2After: " + sectionDistAfter);
+            //console.log("stageDistance end: " + stage.distance);
 
             setSection4Edit(stageIdx, this.sectionIdx + 1);    // Set new section's layout and event listeners for edit mode
                         
@@ -11258,31 +11641,40 @@
             setPoint4Edt(stageIdx, this.sectionIdx + 1);   // Set new point's layout and event listeners for edit mode
 
             // Adjust previous point's and previous section's positions
-            if (this.after.prevPoint != null) {
+            if (this.before.prevPoint !== null && this.after.prevPoint !== null) {
                 stage.points[this.sectionIdx].marker.setLatLng(this.after.prevPoint);
                 if (stage.sections[this.sectionIdx - 1]) {
                     let latlngs = stage.sections[this.sectionIdx - 1].polyline.getLatLngs()
-                    latlngs.pop();
-                    latlngs.push(this.after.prevPoint);
+                    latlngs[latlngs.length - 1] = this.after.prevPoint;
                     stage.sections[this.sectionIdx - 1].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.sectionIdx - 1].segmentDists;
+                    const segDistBefore = segDists[segDists.length - 1];
+                    const segDistAfter = haversine(latlngs[latlngs.length - 2], latlngs[latlngs.length - 1]);
+                    segDists[segDists.length - 1] = segDistAfter;
+                    stage.sections[this.sectionIdx - 1].sectionDist = stage.sections[this.sectionIdx - 1].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
 
             // Adjust next point's and next section's positions
-            if (this.after.nextPoint != null) {
+            if (this.before.nextPoint !== null && this.after.nextPoint !== null) {
                 stage.points[this.sectionIdx + 2].marker.setLatLng(this.after.nextPoint);
                 if (stage.sections[this.sectionIdx + 2]) {
                     let latlngs = stage.sections[this.sectionIdx + 2].polyline.getLatLngs()
                     latlngs.shift();
-                    latlngs = [this.after.nextPoint].concat(latlngs);
+                    latlngs[0] = this.after.nextPoint;
                     stage.sections[this.sectionIdx + 2].polyline.setLatLngs(latlngs);
+                    const segDists = stage.sections[this.sectionIdx + 2].segmentDists;
+                    const segDistBefore = segDists[0];
+                    const segDistAfter = haversine(latlngs[0], latlngs[1]);
+                    segDists[0] = segDistAfter;
+                    stage.sections[this.sectionIdx + 2].sectionDist = stage.sections[this.sectionIdx + 2].sectionDist - segDistBefore + segDistAfter;
+                    stage.distance = stage.distance - segDistBefore + segDistAfter;
                 }
             }
 
             removeStageMapNChartMarkers();
             
-            stage.distance = calculateStageDistance(stage);    // Update stage distance
-
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update ascent and descent for the stage
                   
             updateStageDataNProfile(stage, true);  // Update information to be displayed about the stage     
@@ -11426,10 +11818,6 @@
                     section.evtList = [];
                     delete section.latlngs;
                 });
-
-                // Calculate distance if not found in GPX file
-                if (stage.distance === null || Number.isNaN(stage.distance))
-                    stage.distance = calculateStageDistance(stage);
 
                 // Calculate stage ascent and descent if not found in GPX file
                 if (stage.ascent === null || Number.isNaN(stage.ascent) || stage.descent === null || Number.isNaN(stage.descent))
@@ -11676,11 +12064,12 @@
                     for (const { target, type, handler } of section.evtList)
                         target.removeEventListener(type, handler);
                     delete section.evtList;
+                    stage.distance = stage.distance - section.sectionDist;
                 }
                 stage.sections.length = 0;
             }
 
-            // Restore points and stages
+            // Restore points
             beforeStage.points.forEach(point => {
                 const newMarker = L.marker(point.latlng, {
                     icon: getCircleIcon(stage.color, 'light'),
@@ -11692,17 +12081,21 @@
                 stage.points.push({ 'marker': newMarker, 'evtList': [] });
             });
 
-            // Generate stage's sections
-            beforeStage.sections.forEach(section => {
+            // Restore sections
+            beforeStage.sections.forEach((section, i) => {
                 const newPolyline = L.polyline(section.latlngs)
                  .setStyle({ color: colors[stage.color].light })
                  .addTo(map);    // Create section
-                stage.sections.push({ 'polyline': newPolyline, 'evtList': [] });
+                stage.sections.push({ 'polyline': newPolyline, 'routerProfile': section.routerProfile, 'evtList': [] });
+                let segmentDistsBefore = null;
+                let sectionDistBefore = null;
+                [ segmentDistsBefore, sectionDistBefore ] = calculateDistances(section.latlngs);
+                stage.sections[i].segmentDists = segmentDistsBefore;
+                stage.sections[i].sectionDist = sectionDistBefore;
+                stage.distance = stage.distance + sectionDistBefore;
             });
 
             setEnv4EdtStg(stageIdx);
-
-            stage.distance = calculateStageDistance(stage);
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update stage ascent/descent
 
@@ -11743,6 +12136,7 @@
                     for (const { target, type, handler } of section.evtList)
                         target.removeEventListener(type, handler);
                     delete section.evtList;
+                    stage.distance = stage.distance - section.sectionDist;
                 }
                 stage.sections.length = 0;
             }
@@ -11760,16 +12154,20 @@
             });
 
             // Generate stage's sections
-            afterStage.sections.forEach(section => {
+            afterStage.sections.forEach((section, i) => {
                 const newPolyline = L.polyline(section.latlngs)
                  .setStyle({ color: colors[stage.color].light })
                  .addTo(map);    // Create section
-                stage.sections.push({ 'polyline': newPolyline, 'evtList': [] });
+                stage.sections.push({ 'polyline': newPolyline, 'routerProfile': context.routerProfile, 'evtList': [] });
+                let segmentDistsAfter = null;
+                let sectionDistAfter = null;
+                [ segmentDistsAfter, sectionDistAfter ] = calculateDistances(section.latlngs);
+                stage.sections[i].segmentDists = segmentDistsAfter;
+                stage.sections[i].sectionDist = sectionDistAfter;
+                stage.distance = stage.distance + sectionDistAfter;
             });
 
             setEnv4EdtStg(stageIdx);
-
-            stage.distance = calculateStageDistance(stage);
 
             [stage.ascent, stage.descent] = calculateAscentAndDescent(stage);    // Calculate/update stage ascent/descent
 
@@ -11884,8 +12282,24 @@
     //----------------------------------------------------------------------------------------
     // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter
     //----------------------------------------------------------------------------------------
-    function calculateAscentAndDescent(stage) {
-        const SMOOTH_WINDOW = 4;    // A sample of n preceding and n following points surrounding the current point will be used to smooth the calculated ascent and descent
+    function calculateAscentAndDescentOld(stage) {
+        /*console.log("*****************************************************************************************************************************");
+        stage.sections.forEach(section => {
+            const latlngs = section.polyline.getLatLngs();
+            let lats = "Latitudes: " + latlngs[0].lat.toFixed(4);
+            let lngs = "Longitudes: " + latlngs[0].lng.toFixed(4);
+            let alts = "Altitudes: " + latlngs[0].alt.toFixed(4);
+            for (let i = 1; i < latlngs.length; i++) {
+                lats = lats + ", " + latlngs[i].lat.toFixed(4);
+                lngs = lngs + ", " + latlngs[i].lng.toFixed(4);
+                alts = alts + ", " + latlngs[i].alt.toFixed(4);
+            }
+            console.log(lats);
+            console.log(lngs);
+            console.log(alts);
+        });*/
+
+        const SMOOTH_WINDOW = 3;    // A sample of n preceding and n following points surrounding the current point will be used to smooth the calculated ascent and descent
                                     // SMOOTH_WINDOW = 0 -> No smoothing
         //console.log("SMOOTH_WINDOW: " + SMOOTH_WINDOW);
         let ascent = null;     // Calculated ascent
@@ -12001,6 +12415,194 @@
         return [ascent, descent];
     }
 
+    //----------------------------------------------------------------------------------------
+    // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter
+    //----------------------------------------------------------------------------------------
+    function calculateAscentAndDescent(stage) {
+        if (!stage.sections[0] || !stage.sections[0].polyline)
+            return [null, null];
+
+        let ascent = 0;     // Calculated ascent
+        let descent = 0;    // Calculated descent
+        let prevSmoothedAlt = null;
+
+        // Initialize curPoint, beforeSmoothPoints, afterSmoothPoints and maxPoint
+        let latlngs = null;
+        let curPoint = { 'alt': stage.sections[0].polyline.getLatLngs()[0].alt, 'dist': 0, 'router': stage.sections[0].routerProfile };
+        let beforeSmoothPoints = [];    // Set of points before the current point used for smoothing
+        let afterSmoothPoints = [];    // Set of points after the current point used for smoothing
+        let maxPoint = { 'sectionIdx': 0, 'segmentIdx': 1, dist: 0 };
+
+        // Initialize afterSmoothPoints and maxPoint
+        for ( ; ; ) {
+            if (maxPoint.sectionIdx < stage.sections.length) {
+                if (maxPoint.segmentIdx === 1 || maxPoint.segmentIdx < latlngs.length) {
+                    if (maxPoint.segmentIdx === 1) {
+                        latlngs = stage.sections[maxPoint.sectionIdx].polyline.getLatLngs();
+                        maxPoint.router = stage.sections[maxPoint.sectionIdx].routerProfile;
+                    }
+
+                    if (latlngs[maxPoint.segmentIdx].alt)
+                        maxPoint.alt = latlngs[maxPoint.segmentIdx].alt;
+                    else 
+                        maxPoint.alt = null;
+
+                    maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
+                    if (maxPoint.alt === null)
+                        continue;       // Points with unknown altitude are not taken into account
+                    else if (maxPoint.dist - curPoint.dist < routerSmoothingDists[maxPoint.router]) {
+                        afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
+                    } else
+                        break;      // All nearby points found
+
+                    maxPoint.segmentIdx++;
+                } else {
+                    maxPoint.sectionIdx++;
+                    maxPoint.segmentIdx = 1;
+                    latlngs = null;
+                }
+            } else {
+                maxPoint = null;
+                break;      // End of stage reached
+            }
+        }
+
+        // Initialize ascent and descent with first point
+        let totalAltAfter0 = curPoint.alt;
+        afterSmoothPoints.forEach(point => {
+            totalAltAfter0 += point.alt
+        });
+        const smoothedAlt0 = totalAltAfter0 / (afterSmoothPoints.length + 1);
+
+        let afterData = "After pts: ";
+        afterSmoothPoints.forEach(point => {
+            afterData += point.dist + "/" + point.alt + ", ";
+        });
+
+        //console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt0 + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
+        //    ", Ascent: 0, Descent: 0\n" + afterData + "\n");
+
+        prevSmoothedAlt = smoothedAlt0;
+
+        // Loop on all other points to complete calculation 
+        for ( ; ; ) {
+            // Move curPoint to beforeSmothPoints
+            beforeSmoothPoints.push({ alt: curPoint.alt, dist: curPoint.dist, router: curPoint.router });
+
+            // Update curPoint with afterSmoothPoints or maxPoint
+            if (afterSmoothPoints.length > 0) {
+                curPoint = { alt: afterSmoothPoints[0].alt, dist: afterSmoothPoints[0].dist, router: afterSmoothPoints[0].router };
+                afterSmoothPoints.shift();
+            } else if (maxPoint !== null) {
+                curPoint = { alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router };
+                maxPoint.segmentIdx++;
+                maxPoint.alt = null;    // Will be used to know that maxPoint has been moved to the next point
+            } else
+                break;      // All stage points have been processed, exit the loop
+
+
+            // Update beforeSmoothPoints
+            for ( ; ; ) {
+                if (beforeSmoothPoints.length === 0 || curPoint.dist - beforeSmoothPoints[0].dist <= routerSmoothingDists[beforeSmoothPoints[0].router])
+                    break;
+                else
+                    beforeSmoothPoints.shift();
+            }
+
+            // Update afterSmoothPoints and maxPoint
+            if (maxPoint !== null) {
+                for ( ; ; ) {
+                    if (maxPoint.sectionIdx < stage.sections.length) {
+                        if (maxPoint.segmentIdx < latlngs.length) {
+                            if (maxPoint.alt === null) {    // When maxPoint has been moved to curPoint
+                                if (maxPoint.segmentIdx === 1) {
+                                    latlngs = stage.sections[maxPoint.sectionIdx].polyline.getLatLngs();
+                                    maxPoint.router = stage.sections[maxPoint.sectionIdx].routerProfile;
+                                }
+                                if (latlngs[maxPoint.segmentIdx].alt)
+                                    maxPoint.alt = latlngs[maxPoint.segmentIdx].alt;
+                                else 
+                                    maxPoint.alt = null;
+                                maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
+                                if (maxPoint.alt === null) {
+                                    maxPoint.segmentIdx++;
+                                    maxPoint.alt = null;
+                                    continue;       // Points with unknown altitude are not taken into account
+                                }
+                            }
+                            if (maxPoint.dist - curPoint.dist < routerSmoothingDists[maxPoint.router]) {
+                                afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
+                            } else
+                                break;      // All nearby points found
+                            maxPoint.segmentIdx++;
+                            maxPoint.alt = null;
+                        } else {
+                            maxPoint.sectionIdx++;
+                            maxPoint.segmentIdx = 1;
+                            maxPoint.alt = null;
+                        }
+                    } else {
+                        maxPoint = null;
+                        break;      // End of stage reached
+                    }
+                }
+            }
+
+            // Update ascent and descent
+            let totalAltBefore = curPoint.alt;
+            beforeSmoothPoints.forEach(point => {
+                totalAltBefore += point.alt;
+            });
+            const smoothedAltBefore = totalAltBefore / (beforeSmoothPoints.length + 1);
+
+            let totalAltAfter = curPoint.alt;
+            afterSmoothPoints.forEach(point => {
+                totalAltAfter += point.alt;
+            });
+            const smoothedAltAfter = totalAltAfter / (afterSmoothPoints.length + 1);
+
+            const smoothedAlt = (smoothedAltBefore + smoothedAltAfter) / 2;
+
+            if (smoothedAlt - prevSmoothedAlt > 0)      // Remove some noise
+                ascent += smoothedAlt - prevSmoothedAlt;
+            else if (smoothedAlt - prevSmoothedAlt < 0)
+                descent += smoothedAlt - prevSmoothedAlt;
+
+            let beforeData = "Before pts: ";
+            beforeSmoothPoints.forEach(point => {
+                beforeData += point.dist + "/" + point.alt + ", ";
+            });
+
+            let afterData = "After pts: ";
+            afterSmoothPoints.forEach(point => {
+                afterData += point.dist + "/" + point.alt + ", ";
+            });
+
+            //console.log("Dist: " + curPoint.dist + ", Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: " + beforeSmoothPoints.length + 
+            //    ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData + "\n");
+
+            prevSmoothedAlt = smoothedAlt;
+        }
+
+        return [ascent, descent];
+    }
+
+    //------------------------------------
+    // Calculate distances between points
+    //------------------------------------
+    function calculateDistances(points) {
+        let dists = [];
+        let sectDist = 0;
+
+        for (let i = 1; i < points.length; i++) {
+            const dist = haversine(points[i - 1], points[i]);
+            dists.push(dist);
+            sectDist += dist;
+        }
+
+        return [dists, sectDist];
+    }
+
     //------------------------------------------------------
     // Calculate gradient for a point of the stage or route
     //------------------------------------------------------
@@ -12094,7 +12696,7 @@
     //----------------------------
     // Calculate stage's distance
     //----------------------------
-    function calculateStageDistance(stage) {
+    /*function calculateStageDistance(stage) {
         let distance = 0;
 
         for (let i = 0; i < stage.sections.length; i++) {
@@ -12116,7 +12718,7 @@
         
             return dist;
         }
-    }
+    }*/
 
     //----------------------------------------
     // Disable dragging for an interest place
@@ -12131,7 +12733,7 @@
     //-------------------------------------------------
     function disableStagePointsDragging(stage) {
         if (stage) {
-            stage.points.forEach((point) => {
+            stage.points.forEach(point => {
                 point.marker.dragging.disable();
             });
         }
@@ -12281,7 +12883,7 @@
     //------------------------------------------------
     function enableStagePointsDragging(stage) {
         if (stage) {
-            stage.points.forEach((point) => {
+            stage.points.forEach(point => {
                 point.marker.dragging.enable();
             });
         }
@@ -12419,7 +13021,7 @@
             }
 
             const respData = []
-            respJSON.forEach((item) => {    // Process the locations found by Nominatim
+            respJSON.forEach(item => {    // Process the locations found by Nominatim
                 let polygonJSON = null;
                 if (item.geojson.type === 'Polygon' || item.geojson.type === 'MultiPolygon') {  // Did Nominatim return an area for the location?
                     polygonJSON = JSON.parse('{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}}]}');
@@ -13037,6 +13639,8 @@
     //---------------------------------------------------------------------------------
     function improvePolyGeom(latlngs) {
         // Project points
+        //console.log("Points returned by BRouter: " + latlngs.length);
+
         const projected = latlngs.map(ll => {
             const p = map.options.crs.project(ll);
             p.alt = ll.alt;
@@ -13044,7 +13648,8 @@
         });
 
         // Simplify
-        const smaller = L.LineUtil.simplify(projected, 5);
+        const smaller = L.LineUtil.simplify(projected, 1);
+        //console.log("Points returned by L.LineUtil.simplify(): " + smaller.length);
 
         // Unproject
         const smallerLatLngs = smaller.map(p => {
@@ -13057,28 +13662,38 @@
             ll.alt = interpolateAltitude(ll, latlngs);
         });
 
-        // Insert intermediate points
+        if (context.routerProfile.startsWith('car'))    // No need to insert intermediate points far car routes
+            return smallerLatLngs;
+
+        // Insert intermediate points (for pedestrian and bike routes only)
+        const maxInterval = 100;
         let result = [];
+
         for (let i = 0; i < smallerLatLngs.length - 1; i++) {
             const a = smallerLatLngs[i];
             const b = smallerLatLngs[i + 1];
 
             result.push(a);
 
-            const dist = compareFlatDistance(a, b, 500);
-            if (dist > 0) {
-                for (let j = 1; j <= dist; j++) {
-                    const t = j / (dist + 1);
-                    const lat = a.lat + t * (b.lat - a.lat);
-                    const lng = a.lng + t * (b.lng - a.lng);
-                    const alt = a.alt + t * (b.alt - a.alt);
-                    result.push(L.latLng(lat, lng, alt));
-                }
+            const distance = flatDistance(a, b);
+            const segments = Math.max(1, Math.ceil(distance / maxInterval));
+
+            for (let j = 1; j < segments; j++) {
+                const t = j / segments;
+
+                const lat = a.lat + t * (b.lat - a.lat);
+                const lng = a.lng + t * (b.lng - a.lng);
+                const alt = a.alt + t * (b.alt - a.alt);
+
+                result.push(L.latLng(lat, lng, alt));
             }
         }
 
-        result.push(smallerLatLngs[smallerLatLngs.length - 1]);
-
+        if (smallerLatLngs.length > 0) {
+            result.push(smallerLatLngs[smallerLatLngs.length - 1]);
+        }
+        //console.log("Points after inserting intermediate points: " + result.length + "\n");
+        
         return result;
 
         //-------------------------------
@@ -13120,50 +13735,25 @@
             return bestAlt;
         }
 
-        //---------------------------
-        // Project point on segement
-        //---------------------------
-        /*function projectPointOnSegment(p, a, b) {
-            const ax = a.lng, ay = a.lat;
-            const bx = b.lng, by = b.lat;
-            const px = p.lng, py = p.lat;
+        //--------------------------------------------------------------------
+        // Calculate flat-earth distance between two nearby geographic points
+        //--------------------------------------------------------------------
+        function flatDistance(latlng1, latlng2) {
+            const R = 6378137;
+            const rad = Math.PI / 180;
 
-            const dx = bx - ax;
-            const dy = by - ay;
-
-            const t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
-    
-            return Math.max(0, Math.min(1, t));
-        }*/
-
-        //--------------------------------------------------------------------------------------------------
-        // Compare flat-earth distance between two nearby geographic points to a maximal accepted threshold
-        //--------------------------------------------------------------------------------------------------
-        function compareFlatDistance(latlng1, latlng2, threshold) {
-            const R = 6378137;                     // Earth radius (meters)
-            const rad = 0.017453292519943295;      // PI/180
-
-            // Convert degrees → radians
             const lat1 = latlng1.lat * rad;
             const lat2 = latlng2.lat * rad;
             const lng1 = latlng1.lng * rad;
             const lng2 = latlng2.lng * rad;
 
-            // Differences in radians
             const dLat = lat2 - lat1;
             const dLng = lng2 - lng1;
 
-            // Tangent-plane projection (meters)
             const dy = R * dLat;
-            const dx = R * Math.cos((lat1 + lat2) * 0.5) * dLng;
+            const dx = R * Math.cos((lat1 + lat2) / 2) * dLng;
 
-            // Euclidean distance (meters)
-            const ed = Math.hypot(dx, dy);
-
-            if (ed <= threshold) 
-                return 0;
-            else
-                return Math.floor(ed / threshold);  // integer quotient
+            return Math.hypot(dx, dy);
         }
     }
 

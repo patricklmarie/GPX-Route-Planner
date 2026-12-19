@@ -12630,22 +12630,19 @@
         let addedPrevGradients = 0;
         let prevPointsNb = 0;
         let lastCurr = curr;
+        let metricTotalDist = 0;
         for (let i = curr - 1; i >= 0; i--) {
             const dist = (points[lastCurr].x - points[i].x) * distanceFactor;
             const metricDist = dist * convert2MetersFactor;
+            metricTotalDist += metricDist;
             
-            if (dist === 0) {  // Last point of a stage and first point of another stage
-                break;
+            if (points[i].y && metricDist >= MIN_SMOTHING_DISTANCE) {
+                addedPrevGradients += (points[lastCurr].y - points[i].y) / dist;
+                prevPointsNb++;
+                lastCurr = i;
             }
 
-            if (!points[i].y || metricDist < MIN_SMOTHING_DISTANCE)
-                continue;
-
-            addedPrevGradients += (points[lastCurr].y - points[i].y) / dist;
-            prevPointsNb++;
-            lastCurr = i;
-
-            if (metricDist > MAX_SMOTHING_DISTANCE)
+            if (metricTotalDist > MAX_SMOTHING_DISTANCE)
                 break;
         }
         let prevGradient = 0;
@@ -12656,23 +12653,19 @@
         let addedNextGradients = 0;
         let nextPointsNb = 0;
         lastCurr = curr;
+        metricTotalDist = 0;
         for (let i = curr + 1; i < points.length; i++) {
             const dist = (points[i].x - points[lastCurr].x) * distanceFactor;
             const metricDist = dist * convert2MetersFactor;
+            metricTotalDist += metricDist;
 
-            if (dist === 0) { // Last point of a stage and first point of another stage
-                break;
+            if (points[i].y && metricDist >= MIN_SMOTHING_DISTANCE) {
+                addedNextGradients += (points[i].y - points[lastCurr].y) / dist;
+                nextPointsNb++;
+                lastCurr = i;
             }
 
-            if (!points[i].y || metricDist < MIN_SMOTHING_DISTANCE) {
-                continue;
-            }
-
-            addedNextGradients += (points[i].y - points[lastCurr].y) / dist;
-            nextPointsNb++;
-            lastCurr = i;
-
-            if (metricDist > MAX_SMOTHING_DISTANCE)
+            if (metricTotalDist > MAX_SMOTHING_DISTANCE)
                 break;
         }
         let nextGradient = 0;
@@ -12692,33 +12685,6 @@
 
         return gradient;
     }
-
-    //----------------------------
-    // Calculate stage's distance
-    //----------------------------
-    /*function calculateStageDistance(stage) {
-        let distance = 0;
-
-        for (let i = 0; i < stage.sections.length; i++) {
-            const points = stage.sections[i].polyline.getLatLngs();
-            distance = distance + calculateDistance(points);
-        }
-
-        return distance;
-
-        //------------------------------------------------------------
-        // Calculate the length of a path defined with several points
-        //------------------------------------------------------------
-        function calculateDistance(points) { 
-            let dist = 0;
-
-            for (let i = 1; i < points.length; i++) {
-                dist = dist + haversine(points[i - 1], points[i]);  // Use the haversine function to add the distance between two points
-            }
-        
-            return dist;
-        }
-    }*/
 
     //----------------------------------------
     // Disable dragging for an interest place

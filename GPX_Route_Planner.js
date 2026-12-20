@@ -266,21 +266,21 @@
 
     // Router profile smoothing distances
     const routerSmoothingDists = {
-        'hiking-beta': 0.003,
-        'hiking-mountain': 0.003,
-        'trekking': 0.003,
-        'trekking-safe': 0.015,
-        'trekking-cycloroutes-safe': 0.015,
+        'hiking-beta': 0.005,
+        'hiking-mountain': 0.005,
+        'trekking': 0.005,
+        'trekking-safe': 0.025,
+        'trekking-cycloroutes-safe': 0.025,
         // 'trekking-cycloroutes-safe-paved': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes', 'avoid_unpaved'],
         // (ruled out because 'avoid_unpaved' option does not seem to be supported by "https://brouter.de/brouter")
-        'fastbike': 0.020,
-        'fastbike-lowtraffic': 0.020,
-        'fastbike-verylowtraffic': 0.020,
-        'gravel': 0.015,
-        'mtb': 0.010,
-        'car-vario': 0.055,
-        'car-fast': 0.055,
-        'car-eco': 0.055,
+        'fastbike': 0.040,
+        'fastbike-lowtraffic': 0.040,
+        'fastbike-verylowtraffic': 0.040,
+        'gravel': 0.025,
+        'mtb': 0.020,
+        'car-vario': 0.1,
+        'car-fast': 0.1,
+        'car-eco': 0.1,
         'crow': 0
     };
 
@@ -4401,7 +4401,7 @@
                 const metadata = Array.from(xmlDoc.querySelectorAll("metadata"));
                 if (metadata.length > 0) {
                     const source = metadata[0].getElementsByTagNameNS(RP_NS, "source");
-                    if (source[0].textContent === 'routeplanner')
+                    if (source[0] && source[0].textContent === 'routeplanner')
                         rpMade = true;
                 }
 
@@ -4465,6 +4465,8 @@
                     stage2.ascent = null;
                     // Set stage descent
                     stage2.descent = null;
+                    // Set default router profile
+                    stage2.routerProfile = 'fastbike';
                 
                     let polypoints = [];
                     const rtepts =  Array.from(rte.querySelectorAll("rtept"));
@@ -4606,7 +4608,7 @@
                                     // Retrieve routerProfile
                                     let routerProfile = trk.getElementsByTagNameNS(RP_NS, "routerProfile");
                                     if (routerProfile.length > 0)
-                                        routerProfile = null;
+                                        routerProfile = 'fastbike';     // Default profile
                                     
                                     stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: routerProfile });
 
@@ -4628,7 +4630,7 @@
                                     let sectionDist = null;
                                     [ segmentDists, sectionDist ] = calculateDistances(polypoints);
 
-                                    stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: null });
+                                    stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: 'fastbike' });
 
                                     stage2.distance += sectionDist;
 
@@ -4646,7 +4648,7 @@
                         let sectionDist = null;
                         [ segmentDists, sectionDist ] = calculateDistances(polypoints);
 
-                        stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: null });
+                        stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: 'fastbike' });
 
                         stage2.distance += sectionDist;
                     }

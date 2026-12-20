@@ -4465,8 +4465,6 @@
                     stage2.ascent = null;
                     // Set stage descent
                     stage2.descent = null;
-                    // Set default router profile
-                    stage2.routerProfile = 'fastbike';
                 
                     let polypoints = [];
                     const rtepts =  Array.from(rte.querySelectorAll("rtept"));
@@ -4488,13 +4486,12 @@
                             // Register first point of the section and create marker on the map
                             stage2.points.push({ latlng: latlng });
                             polypoints.push(latlng);
-                        } else if (k % 100 !== 0) { // Register intermediate point calculated by BRouter
+                        } else if (k % 100 !== 0) {     // A section will not hold more than 100 points
                             polypoints.push(latlng);
-                        } else {
-                            // Register end of section point and create marker and polyline on the map
+                        } else {        // Register end of section        
                             stage2.points.push({ latlng: latlng })
                             polypoints.push(latlng);
-                            stage2.sections.push({ latlngs: polypoints })
+                            stage2.sections.push({ latlngs: polypoints, routerProfile: context.routerProfile })
                             polypoints = [latlng];
                         }
                     });
@@ -4502,7 +4499,7 @@
                     if (polypoints.length > 1) {
                         stage2.points.push({ latlng: polypoints[polypoints.length - 1] });
                         
-                        stage2.sections.push({ latlngs: polypoints });
+                        stage2.sections.push({ latlngs: polypoints, routerProfile: context.routerProfile });
                     }
 
                     if (stage2.points.length > 0)
@@ -4608,7 +4605,7 @@
                                     // Retrieve routerProfile
                                     let routerProfile = trk.getElementsByTagNameNS(RP_NS, "routerProfile");
                                     if (routerProfile.length > 0)
-                                        routerProfile = 'fastbike';     // Default profile
+                                        routerProfile = context.routerProfile;     // Default profile
                                     
                                     stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: routerProfile });
 
@@ -4630,7 +4627,7 @@
                                     let sectionDist = null;
                                     [ segmentDists, sectionDist ] = calculateDistances(polypoints);
 
-                                    stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: 'fastbike' });
+                                    stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: context.routerProfile });
 
                                     stage2.distance += sectionDist;
 
@@ -4648,7 +4645,7 @@
                         let sectionDist = null;
                         [ segmentDists, sectionDist ] = calculateDistances(polypoints);
 
-                        stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: 'fastbike' });
+                        stage2.sections.push({ latlngs: polypoints, segmentDists: segmentDists, sectionDist: sectionDist, routerProfile: context.routerProfile });
 
                         stage2.distance += sectionDist;
                     }
@@ -12476,13 +12473,14 @@
         });
         const smoothedAlt0 = totalAltAfter0 / (afterSmoothPoints.length + 1);
 
-        let afterData = "After pts: ";
+        /*let afterData = "After pts: ";
         afterSmoothPoints.forEach(point => {
             afterData += point.dist + "/" + point.alt + ", ";
         });
 
-        //console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt0 + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
-        //    ", Ascent: 0, Descent: 0\n" + afterData + "\n");
+        console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt0 + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
+            ", Ascent: 0, Descent: 0\n" + afterData + "\n");
+        */
 
         prevSmoothedAlt = smoothedAlt0;
 
@@ -12551,26 +12549,24 @@
             }
 
             // Update ascent and descent
-            let totalAltBefore = curPoint.alt;
+            let totalAlt = curPoint.alt;
+
             beforeSmoothPoints.forEach(point => {
-                totalAltBefore += point.alt;
+                totalAlt += point.alt;
             });
-            const smoothedAltBefore = totalAltBefore / (beforeSmoothPoints.length + 1);
 
-            let totalAltAfter = curPoint.alt;
             afterSmoothPoints.forEach(point => {
-                totalAltAfter += point.alt;
+                totalAlt += point.alt;
             });
-            const smoothedAltAfter = totalAltAfter / (afterSmoothPoints.length + 1);
 
-            const smoothedAlt = (smoothedAltBefore + smoothedAltAfter) / 2;
+            const smoothedAlt = totalAlt / (beforeSmoothPoints.length + afterSmoothPoints.length + 1);
 
             if (smoothedAlt - prevSmoothedAlt > 0)      // Remove some noise
                 ascent += smoothedAlt - prevSmoothedAlt;
             else if (smoothedAlt - prevSmoothedAlt < 0)
                 descent += smoothedAlt - prevSmoothedAlt;
 
-            let beforeData = "Before pts: ";
+            /*let beforeData = "Before pts: ";
             beforeSmoothPoints.forEach(point => {
                 beforeData += point.dist + "/" + point.alt + ", ";
             });
@@ -12580,8 +12576,9 @@
                 afterData += point.dist + "/" + point.alt + ", ";
             });
 
-            //console.log("Dist: " + curPoint.dist + ", Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: " + beforeSmoothPoints.length + 
-            //    ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData + "\n");
+            console.log("Dist: " + curPoint.dist + ", Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: " + beforeSmoothPoints.length + 
+                ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData + "\n");
+            */
 
             prevSmoothedAlt = smoothedAlt;
         }

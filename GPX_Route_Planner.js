@@ -266,22 +266,22 @@
 
     // Router profile smoothing distances
     const routerSmoothingDists = {
-        'hiking-beta': 0.005,
-        'hiking-mountain': 0.005,
-        'trekking': 0.005,
-        'trekking-safe': 0.025,
-        'trekking-cycloroutes-safe': 0.025,
+        'hiking-beta': { min: 0.001, max: 0.005 },
+        'hiking-mountain': { min: 0.001, max: 0.005 },
+        'trekking': { min: 0.001, max: 0.005 },
+        'trekking-safe': { min: 0.005, max: 0.025 },
+        'trekking-cycloroutes-safe': { min: 0.005, max: 0.025 },
         // 'trekking-cycloroutes-safe-paved': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes', 'avoid_unpaved'],
         // (ruled out because 'avoid_unpaved' option does not seem to be supported by "https://brouter.de/brouter")
-        'fastbike': 0.040,
-        'fastbike-lowtraffic': 0.040,
-        'fastbike-verylowtraffic': 0.040,
-        'gravel': 0.025,
-        'mtb': 0.020,
-        'car-vario': 0.1,
-        'car-fast': 0.1,
-        'car-eco': 0.1,
-        'crow': 0
+        'fastbike': { min: 0.008, max: 0.040 },
+        'fastbike-lowtraffic': { min: 0.008, max: 0.040 },
+        'fastbike-verylowtraffic': { min: 0.008, max: 0.040 },
+        'gravel': { min: 0.005, max: 0.025 },
+        'mtb': { min: 0.004, max: 0.020 },
+        'car-vario': { min: 0.02, max: 0.1 },
+        'car-fast': { min: 0.02, max: 0.1 },
+        'car-eco': { min: 0.02, max: 0.1 },
+        'crow': { min: 0, max: 0 }
     };
 
     let scaleControl = null;    // Scale control to be displayed at the left bottom of the map
@@ -12433,6 +12433,7 @@
         let maxPoint = { 'sectionIdx': 0, 'segmentIdx': 1, dist: 0 };
 
         // Initialize afterSmoothPoints and maxPoint
+        let relDist = 0;
         for ( ; ; ) {
             if (maxPoint.sectionIdx < stage.sections.length) {
                 if (maxPoint.segmentIdx === 1 || maxPoint.segmentIdx < latlngs.length) {
@@ -12447,12 +12448,15 @@
                         maxPoint.alt = null;
 
                     maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
-                    if (maxPoint.alt === null)
-                        continue;       // Points with unknown altitude are not taken into account
-                    else if (maxPoint.dist - curPoint.dist < routerSmoothingDists[maxPoint.router]) {
+                    relDist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
+                    
+                    if (maxPoint.alt === null || relDist < routerSmoothingDists[maxPoint.router].min) {
+                        // Point is ignored
+                    } else if (maxPoint.dist - curPoint.dist <= routerSmoothingDists[maxPoint.router].max) {
                         afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
+                        relDist = 0;
                     } else
-                        break;      // All nearby points found
+                        break;      // All nearby points have been found
 
                     maxPoint.segmentIdx++;
                 } else {
@@ -12467,11 +12471,11 @@
         }
 
         // Initialize ascent and descent with first point
-        let totalAltAfter0 = curPoint.alt;
+        let totalAlt = curPoint.alt;
         afterSmoothPoints.forEach(point => {
-            totalAltAfter0 += point.alt
+            totalAlt += point.alt
         });
-        const smoothedAlt0 = totalAltAfter0 / (afterSmoothPoints.length + 1);
+        let smoothedAlt = totalAlt / (afterSmoothPoints.length + 1);
 
         /*let afterData = "After pts: ";
         afterSmoothPoints.forEach(point => {
@@ -12482,7 +12486,7 @@
             ", Ascent: 0, Descent: 0\n" + afterData + "\n");
         */
 
-        prevSmoothedAlt = smoothedAlt0;
+        prevSmoothedAlt = smoothedAlt;
 
         // Loop on all other points to complete calculation 
         for ( ; ; ) {
@@ -12496,14 +12500,14 @@
             } else if (maxPoint !== null) {
                 curPoint = { alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router };
                 maxPoint.segmentIdx++;
-                maxPoint.alt = null;    // Will be used to know that maxPoint has been moved to the next point
+                maxPoint.alt = null;    // Will be used to know that maxPoint has been moved to the next point but its data not obtained
             } else
                 break;      // All stage points have been processed, exit the loop
 
 
             // Update beforeSmoothPoints
             for ( ; ; ) {
-                if (beforeSmoothPoints.length === 0 || curPoint.dist - beforeSmoothPoints[0].dist <= routerSmoothingDists[beforeSmoothPoints[0].router])
+                if (beforeSmoothPoints.length === 0 || curPoint.dist - beforeSmoothPoints[0].dist <= routerSmoothingDists[beforeSmoothPoints[0].router].max)
                     break;
                 else
                     beforeSmoothPoints.shift();
@@ -12511,10 +12515,11 @@
 
             // Update afterSmoothPoints and maxPoint
             if (maxPoint !== null) {
+                relDist = 0;
                 for ( ; ; ) {
                     if (maxPoint.sectionIdx < stage.sections.length) {
                         if (maxPoint.segmentIdx < latlngs.length) {
-                            if (maxPoint.alt === null) {    // When maxPoint has been moved to curPoint
+                            if (maxPoint.alt === null) {    // When the data of maxPoint have not been obtained yet
                                 if (maxPoint.segmentIdx === 1) {
                                     latlngs = stage.sections[maxPoint.sectionIdx].polyline.getLatLngs();
                                     maxPoint.router = stage.sections[maxPoint.sectionIdx].routerProfile;
@@ -12523,17 +12528,19 @@
                                     maxPoint.alt = latlngs[maxPoint.segmentIdx].alt;
                                 else 
                                     maxPoint.alt = null;
+                                
                                 maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
-                                if (maxPoint.alt === null) {
-                                    maxPoint.segmentIdx++;
-                                    maxPoint.alt = null;
-                                    continue;       // Points with unknown altitude are not taken into account
-                                }
+                                relDist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];                                
                             }
-                            if (maxPoint.dist - curPoint.dist < routerSmoothingDists[maxPoint.router]) {
+
+                            if (maxPoint.alt === null || relDist < routerSmoothingDists[maxPoint.router].min) {
+                                // Point is ignored
+                            } else if (maxPoint.dist - curPoint.dist < routerSmoothingDists[maxPoint.router].max) {
                                 afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
+                                relDist = 0;
                             } else
-                                break;      // All nearby points found
+                                break;      // All nearby points hae=ve been found
+                            
                             maxPoint.segmentIdx++;
                             maxPoint.alt = null;
                         } else {
@@ -12549,7 +12556,7 @@
             }
 
             // Update ascent and descent
-            let totalAlt = curPoint.alt;
+            totalAlt = curPoint.alt;
 
             beforeSmoothPoints.forEach(point => {
                 totalAlt += point.alt;
@@ -12559,7 +12566,7 @@
                 totalAlt += point.alt;
             });
 
-            const smoothedAlt = totalAlt / (beforeSmoothPoints.length + afterSmoothPoints.length + 1);
+            smoothedAlt = totalAlt / (beforeSmoothPoints.length + afterSmoothPoints.length + 1);
 
             if (smoothedAlt - prevSmoothedAlt > 0)      // Remove some noise
                 ascent += smoothedAlt - prevSmoothedAlt;

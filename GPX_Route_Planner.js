@@ -213,17 +213,18 @@
         'trekking': ['trekking'],
         'trekking-safe': ['trekking', 'avoid_unsafe'],
         'trekking-cycloroutes-safe': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes'],
-        // 'trekking-cycloroutes-safe-paved': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes', 'avoid_unpaved'],
-        // (ruled out because 'avoid_unpaved' option does not seem to be supported by "https://brouter.de/brouter")
         'fastbike': ['fastbike'],
         'fastbike-lowtraffic': ['fastbike-lowtraffic'],
         'fastbike-verylowtraffic': ['fastbike-verylowtraffic'],
         'gravel': ['gravel'],
         'mtb': ['mtb'],
-        'car-vario': ['car-vario'],
-        'car-fast': ['car-fast'],
-        'car-eco': ['car-eco'],
+        'car-fast': [],
+        'car-short': ['shortest: true'],
+        'car-no-motorway': ['use_highways: 0'],
+        'car-no-toll': ['use_tolls: 0'],
         'crow': null
+        // 'trekking-cycloroutes-safe-paved': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes', 'avoid_unpaved'],
+        // (ruled out because 'avoid_unpaved' option does not seem to be supported by "https://brouter.de/brouter")
     };
 
     // Router profiles labels (english)
@@ -233,15 +234,15 @@
         "Cycle touring": "trekking",
         "Cycle touring (safety)": "trekking-safe",
         "Cycle touring (safety & cycle routes)": "trekking-cycloroutes-safe",
-//        "Cycle touring (safety, cycle rtes & paved rds)": "trekking-cycloroutes-safe-paved",
         "Road cycling (fast)": "fastbike",
         "Road cycling (low traffic)": "fastbike-lowtraffic",
         "Road cycling (very low traffic)": "fastbike-verylowtraffic",
         "Gravel": "gravel",
         "Mountain biking": "mtb",
-        "Car": "car-vario",
-        "Car (fast)": "car-fast",
-        "Car (economical)": "car-eco",
+        "Car (fastest way)": "car-fast",
+        "Car (shortest way)": "car-short",
+        "Car (avoid motorways)": "car-no-motorway",
+        "Car (avoid tolls)": "car-no-toll",
         "-- crow --": "crow"
     };
 
@@ -252,15 +253,15 @@
         "Cyclotourisme": "trekking",
         "Cyclotourisme (sécurité)": "trekking-safe",
         "Cyclotourisme (sécurité & véloroutes)": "trekking-cycloroutes-safe",
-//        "Cyclotour. (sécu., véloroutes & goudronné)": "trekking-cycloroutes-safe-paved",
         "Cyclisme sur route (rapide)": "fastbike",
         "Cyclisme sur route (trafic bas)": "fastbike-lowtraffic",
         "Cyclisme sur route (trafic très bas)": "fastbike-verylowtraffic",
         "Gravel": "gravel",
         "VTT": "mtb",
-        "Automobile": "car-vario",
-        "Automobile (rapide)": "car-fast",
-        "Automobile (économique)": "car-eco",
+        "Automobile (chemin le plus rapide)": "car-fast",
+        "Automobile (chemin le plus court)": "car-short",
+        "Automobile (éviter les autoroutes)": "car-no-motorway",
+        "Automobile (éviter les péages)": "car-no-toll",
         "-- vol d\'oiseau --": "crow"
     };
 
@@ -271,16 +272,15 @@
         'trekking': { min: 0.001, max: 0.005 },
         'trekking-safe': { min: 0.005, max: 0.025 },
         'trekking-cycloroutes-safe': { min: 0.005, max: 0.025 },
-        // 'trekking-cycloroutes-safe-paved': ['trekking', 'avoid_unsafe', 'stick_to_cycleroutes', 'avoid_unpaved'],
-        // (ruled out because 'avoid_unpaved' option does not seem to be supported by "https://brouter.de/brouter")
         'fastbike': { min: 0.008, max: 0.040 },
         'fastbike-lowtraffic': { min: 0.008, max: 0.040 },
         'fastbike-verylowtraffic': { min: 0.008, max: 0.040 },
         'gravel': { min: 0.005, max: 0.025 },
         'mtb': { min: 0.004, max: 0.020 },
-        'car-vario': { min: 0.02, max: 0.1 },
         'car-fast': { min: 0.02, max: 0.1 },
-        'car-eco': { min: 0.02, max: 0.1 },
+        'car-short': { min: 0.02, max: 0.1 },
+        'car-no-motorway': { min: 0.02, max: 0.1 },
+        'car-no-toll': { min: 0.02, max: 0.1 },
         'crow': { min: 0, max: 0 }
     };
 
@@ -4956,9 +4956,14 @@
             let firstPt = stageRef.points[0].marker.getLatLng();
             if (lastPt.lat.toFixed(4) != firstPt.lat.toFixed(4) || lastPt.lng.toFixed(4) != firstPt.lng.toFixed(4)) {
                 if (context.routerProfile != 'crow') {
-                    const coordinates = lastPt.lng + "," + lastPt.lat + "|" +
-                        firstPt.lng + "," + firstPt.lat;      // Prepare coordinates to be submitted to BRouter
-                    calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                    let coordinates = [];
+                    coordinates.push([lastPt.lng, lastPt.lat]);
+                    coordinates.push([firstPt.lng, firstPt.lat]);
+                    let calculatedPoints = null;
+                    if (!context.routerProfile.startsWith('car'))
+                        calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                    else
+                        calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                     if (!calculatedPoints) {      // When no route is found by BRouter
                         enableStagePointsDragging(stage);
             
@@ -5036,9 +5041,14 @@
             let firstPt = stage.points[0].marker.getLatLng();
             if (lastPt.lat.toFixed(4) != firstPt.lat.toFixed(4) || lastPt.lng.toFixed(4) != firstPt.lng.toFixed(4)) {
                 if (context.routerProfile != 'crow') {
-                    const coordinates = lastPt.lng + "," + lastPt.lat + "|" +
-                        firstPt.lng + "," + firstPt.lat;      // Prepare coordinates to be submitted to BRouter
-                    calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                    let coordinates = [];
+                    coordinates.push([lastPt.lng, lastPt.lat]);
+                    coordinates.push([firstPt.lng, firstPt.lat]);
+                    let calculatedPoints = null;
+                    if (!context.routerProfile.startsWith('car'))
+                        calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                    else
+                        calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                     if (!calculatedPoints) {      // When no route is found by BRouter
                         enableStagePointsDragging(stage);
 
@@ -5484,15 +5494,15 @@
         }
 
         if (context.routerProfile != 'crow') {    // When BRouter used to find a route
-            let coordinates = '';
-            latlngs.forEach((latlng, j) => {
-                if (j === 0)
-                    coordinates = coordinates.concat(latlng.lng + ',' + latlng.lat);
-                else
-                    coordinates = coordinates.concat('|' + latlng.lng + ',' + latlng.lat);
+            let coordinates = [];
+            latlngs.forEach(latlng => {
+                    coordinates.push([latlng.lng, latlng.lat]);
             });
-
-            let calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
+            let calculatedPoints = null;
+            if (!context.routerProfile.startsWith('car'))
+                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+            else
+                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
             if (!calculatedPoints) {    // When no route is found by BRouter
                 enableStagePointsDragging(stage);
         
@@ -6051,9 +6061,13 @@
                         if (stageRef.points.length > 0) {     // Not first point of stage
                             // Search a route to this point with BRouter
                             const lastPointLatlng = stageRef.points[stageRef.points.length - 1].marker.getLatLng();    // Retrieve previous point coordinates
-                            const coordinates = lastPointLatlng.lng + "," + lastPointLatlng.lat + "|" +
-                                latlng.lng + "," + latlng.lat;      // Prepare coordinates to be submitted to BRouter
-                            calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            let coordinates = [];
+                            coordinates.push([lastPointLatlng.lng, lastPointLatlng.lat]);
+                            coordinates.push([latlng.lng, latlng.lat]);      // Prepare coordinates to be submitted to BRouter
+                            if (!context.routerProfile.startsWith('car'))
+                                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            else
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
 
                             if (!calculatedPoints) {      // When no route is found by BRouter
                                 enableStagePointsDragging(stageRef);
@@ -6086,9 +6100,13 @@
 
                         } else {    // First point
                             // Search the nearest reachable point with BRouter
-                            const coordinates = latlng.lng + "," + latlng.lat + "|" +
-                                latlng.lng + "," + latlng.lat;
-                            calculatedPoints = await fetchBRouterRoute(coordinates);
+                            let coordinates = [];
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            if (!context.routerProfile.startsWith('car'))
+                                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            else
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                             if (!calculatedPoints) {   // No route found
                                 enableStagePointsDragging(stageRef);
             
@@ -7818,9 +7836,13 @@
                     if (context.routerProfile != 'crow') {    // BRouter must be used
                         latlngPrev0 = stageRef.points[jRef - 1].marker.getLatLng();     // Regtrieve coordinates of point preceding the clicked point
                         latlngNext0 = stageRef.points[jRef + 1].marker.getLatLng();      // Regtrieve coordinates of point following the clicked point
-                        const coordinates = latlngPrev0.lng + "," + latlngPrev0.lat + "|" +     // Prepare request for BRouter
-                            latlngNext0.lng + "," + latlngNext0.lat;
-                        calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
+                        let coordinates = [];
+                        coordinates.push([latlngPrev0.lng, latlngPrev0.lat]);
+                        coordinates.push([latlngNext0.lng, latlngNext0.lat]);
+                        if (!context.routerProfile.startsWith('car'))
+                            calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                        else
+                            calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                         if (!calculatedPoints) {   // When no route found
                             enableStagePointsDragging(stageRef);
 
@@ -8005,11 +8027,15 @@
                         if (context.routerProfile != 'crow') {    // When BRouter used to find a route
                             const pointBeforeLatlng = stageRef.points[jRef - 1].marker.getLatLng();     // Retrieve coordinates of preceding point
                             const pointAfterLatlng = stageRef.points[jRef + 1].marker.getLatLng();      // Retrieve coordinates of following point
-                            const coordinates = pointBeforeLatlng.lng + "," +       // Prépare request for BRouter
-                                pointBeforeLatlng.lat + "|" + latlng.lng + "," + latlng.lat + "|" + 
-                                pointAfterLatlng.lng + "," + pointAfterLatlng.lat;
-
-                            let calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
+                            let coordinates = [];
+                            coordinates.push([pointBeforeLatlng.lng, pointBeforeLatlng.lat]);
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            coordinates.push([pointAfterLatlng.lng, pointAfterLatlng.lat]);
+                            let calculatedPoints = null;
+                            if (!context.routerProfile.startsWith('car'))
+                                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            else
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                             if (!calculatedPoints) {    // When no route is found by BRouter
                                 // Restore initial point and sections
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8080,8 +8106,13 @@
                         let calculatedPoints = null;
                         if (context.routerProfile != 'crow') {    // When BRouter is used to find a route
                             const pointAfterLatlng = stageRef.points[1].marker.getLatLng();     // Retrieve next point coordinates
-                            const coordinates = latlng.lng + "," + latlng.lat + "|" +   // Prepare request for BRouter
-                                pointAfterLatlng.lng + "," + pointAfterLatlng.lat;
+                            let coordinates = [];
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            coordinates.push([pointAfterLatlng.lng, pointAfterLatlng.lat]);
+                            if (!context.routerProfile.startsWith('car'))
+                                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            else
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                             calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
                             if (!calculatedPoints) {    // When no route was found by BRouter
                                 // Restore initial point and section
@@ -8128,9 +8159,13 @@
                         let calculatedPoints = null;
                         if (context.routerProfile != 'crow') {
                             const pointBeforeLatlng = stageRef.points[jRef - 1].marker.getLatLng(); // Retrieve preceding point
-                            const coordinates = pointBeforeLatlng.lng + "," +       // Prepare request for BRouter
-                                pointBeforeLatlng.lat + "|" + latlng.lng + "," + latlng.lat;
-                            calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
+                            let coordinates = [];
+                            coordinates.push([pointBeforeLatlng.lng, pointBeforeLatlng.lat]);
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            if (!context.routerProfile.startsWith('car'))
+                                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            else
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                             if (!calculatedPoints) {    // When no route is found by BRouter
                                 // Restore initial section and point
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8177,8 +8212,14 @@
                         execute(new DragNDropPoint2MoveIt(stageRef, iRef, jRef, beforeState, afterState));
                     } else {    // First and only point
                         if (context.routerProfile != 'crow') {    // When BRouter used to find a route
-                            const coordinates = latlng.lng + "," + latlng.lat + "|" + latlng.lng + "," + latlng.lat;     // Prepare request for BRouter                          
-                            calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
+                            let coordinates = [];
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            coordinates.push([latlng.lng, latlng.lat]);
+                            let calculatedPoints = null;
+                            if (!context.routerProfile.startsWith('car'))
+                                calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                            else
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                             if (!calculatedPoints) {    // When no route was found
                                 // Restore initial point
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8453,10 +8494,15 @@
                         const pointBeforeLatlng = stageRef.points[jRef].marker.getLatLng();     // Retrieve preceding point's coordinates
                         const pointAfterLatlng = stageRef.points[jRef + 1].marker.getLatLng();  // Retrieve next point's coordinates
                         // Prepare request to BRouter with prceding point's, current cursor point's and next point's coordinates
-                        const coordinates = pointBeforeLatlng.lng + "," + 
-                            pointBeforeLatlng.lat + "|" + latlng.lng + "," + latlng.lat + "|" + 
-                            pointAfterLatlng.lng + "," + pointAfterLatlng.lat;
-                        let calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
+                        let coordinates = [];
+                        coordinates.push([pointBeforeLatlng.lng, pointBeforeLatlng.lat]);
+                        coordinates.push([latlng.lng, latlng.lat]);
+                        coordinates.push([pointAfterLatlng.lng, pointAfterLatlng.lat]);
+                        let calculatedPoints = null;
+                        if (!context.routerProfile.startsWith('car'))
+                            calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
+                        else
+                            calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
                         if (!calculatedPoints) {    // When no route found by BRouter, restore initial section
                             //displayError(context.language === 'EN' ? "Failed to find a path to this location" : "Aucun chemin trouvé pour ce lieu");
                             sectionRef.polyline.setLatLngs(calculatedPoints0)
@@ -12861,14 +12907,51 @@
         }
     }
     
+    //---------------------------------
+    // Query Nominatim to find address
+    //---------------------------------
+    async function fetchAddressWithNominatim(latlng) {
+        // Prepare request to Nominatim
+        const url = "https://nominatim.openstreetmap.org/reverse?lat=" + latlng.lat + "&lon=" + latlng.lng + "&zoom=18&addressdetails=0&format=json";
+
+        try {
+            // Fetch Nominatim
+            const response = await fetch(url);
+
+            // When Nominatim query failed
+            if (!response.ok) {
+                throw new Error(context.language === 'EN' ? `HTTP error! Status: ${response.status}` : `Erreur HTTP! Etat : ${response.status}`);
+            }
+
+            // Parse JSON
+            const respJSON = await response.json();
+
+            // Extract and return location name
+            if (respJSON.display_name) 
+                return respJSON.display_name;
+            else 
+                return `${context.language === 'EN' ? "Address not found" : "Adresse non trouvée"}`;
+        } catch (err) {
+            displayError(context.language === 'EN' ? "Error fetching address: " + err.message : "Erreur lors de la recherche de l'adresse : " + err.message);
+            console.error(context.language === 'EN' ? "Error fetching address with Nominatim: " : "Erreur lors de la recherche de l'adresse avec Nominatim : ", err.message);
+
+            return `${context.language === 'EN' ? "Address not found" : "Adresse non trouvée"}`;
+        }
+    }
+
     //----------------------------------------------
     // Query BRouter to find a route between points
     //----------------------------------------------
     async function fetchBRouterRoute(coordinates) {
         // Prepare request to BRouter
+        let url = "https://brouter.de/brouter?lonlats=" + coordinates[0][0] + "," + coordinates[0][1]; 
+        for (let i = 1; i < coordinates.length; i++) {
+            url +=  "|" + coordinates[i][0] + "," + coordinates[i][1];
+        }
+
         const routerProfileDetails = routerProfiles[context.routerProfile];
-        let url = "https://brouter.de/brouter?lonlats=" + coordinates + "&alternativeidx=0&format=geojson" +
-            "&profile=" + routerProfileDetails[0];
+        url += "&alternativeidx=0&format=geojson" + "&profile=" + routerProfileDetails[0];
+
         for (let i = 1; i < routerProfileDetails.length; i++) {
             url = url + "&profile:" + routerProfileDetails[i] + "=1";
         }
@@ -12900,68 +12983,6 @@
             console.error(context.language === 'EN' ? "Error fetching route with BRouter: " : "Erreur lors de la recherche d'un itinéraire avec BRouter : ", err.message);
             displayError(context.language === 'EN' ? "Error fetching route (BRouter: " + err.message + ')' : "Erreur lors de la recherche d'un itinéraire (BRouter : " + err.message + ')');
             return null;
-        }
-    }
-
-    //-------------------------------------------------------------
-    // Query Open-Meteo Elevation to find the elevation of a point
-    //-------------------------------------------------------------
-    async function fetchOpenMeteoElevation(latlng) {
-        // Prepare request to Open-Meteo Elevation
-        const url = "https://api.open-meteo.com/v1/elevation?latitude=" + latlng.lat + "&longitude=" + latlng.lng;
-
-        try {
-            // Fetch Open Elevation
-            const response = await fetch(url);
-
-            // Check response
-            if (!response.ok)
-                throw new Error(context.language === 'EN' ? `HTTP error: ${response.status}` : `Erreur HTTP : ${response.status}`);
-
-            // Parse JSON
-            const data = await response.json();
-
-            return {
-                lat: latlng.lat,
-                lng: latlng.lng,
-                alt: data.elevation[0]
-            };
-        } catch (err) {
-            console.error(context.language === 'EN' ? "Open-Meteo Elevation error: " : "Erreur Open-Meteo Elevation : ", err.message);
-            
-            return { lat: latlng.lat, lng: latlng.lng, alt: null };
-        }
-    }
-
-    //-------------------------------------------------------------
-    // Query Open-Meteo Elevation to find the elevation of a point
-    //-------------------------------------------------------------
-    async function fetchAddressWithNominatim(latlng) {
-        // Prepare request to Nominatim
-        const url = "https://nominatim.openstreetmap.org/reverse?lat=" + latlng.lat + "&lon=" + latlng.lng + "&zoom=18&addressdetails=0&format=json";
-
-        try {
-            // Fetch Nominatim
-            const response = await fetch(url);
-
-            // When Nominatim query failed
-            if (!response.ok) {
-                throw new Error(context.language === 'EN' ? `HTTP error! Status: ${response.status}` : `Erreur HTTP! Etat : ${response.status}`);
-            }
-
-            // Parse JSON
-            const respJSON = await response.json();
-
-            // Extract and return location name
-            if (respJSON.display_name) 
-                return respJSON.display_name;
-            else 
-                return `${context.language === 'EN' ? "Address not found" : "Adresse non trouvée"}`;
-        } catch (err) {
-            displayError(context.language === 'EN' ? "Error fetching address: " + err.message : "Erreur lors de la recherche de l'adresse : " + err.message);
-            console.error(context.language === 'EN' ? "Error fetching address with Nominatim: " : "Erreur lors de la recherche de l'adresse avec Nominatim : ", err.message);
-
-            return `${context.language === 'EN' ? "Address not found" : "Adresse non trouvée"}`;
         }
     }
 
@@ -13042,6 +13063,37 @@
         }
     }
 
+    //-------------------------------------------------------------
+    // Query Open-Meteo Elevation to find the elevation of a point
+    //-------------------------------------------------------------
+    async function fetchOpenMeteoElevation(latlng) {
+        // Prepare request to Open-Meteo Elevation
+        const url = "https://api.open-meteo.com/v1/elevation?latitude=" + latlng.lat + "&longitude=" + latlng.lng;
+        console.log(url);
+
+        try {
+            // Fetch Open Elevation
+            const response = await fetch(url);
+
+            // Check response
+            if (!response.ok)
+                throw new Error(context.language === 'EN' ? `HTTP error: ${response.status}` : `Erreur HTTP : ${response.status}`);
+
+            // Parse JSON
+            const data = await response.json();
+
+            return {
+                lat: latlng.lat,
+                lng: latlng.lng,
+                alt: data.elevation[0]
+            };
+        } catch (err) {
+            console.error(context.language === 'EN' ? "Open-Meteo Elevation error: " : "Erreur Open-Meteo Elevation : ", err.message);
+            
+            return { lat: latlng.lat, lng: latlng.lng, alt: null };
+        }
+    }
+
     //------------------------------------------------------
     // Fetch place address from coordinates using Nominatim
     //------------------------------------------------------
@@ -13085,6 +13137,144 @@
             displayError(context.language === 'EN' ? "Error fetching place address: " + err.message : "Erreur lors de la recherche de l'adresse du lieu : " + err.message);
             console.error(context.language === 'EN' ? "Error fetching place address with Nominatim: " : "Erreur lors de la recherche de l'adresse du lieu avec Monimatim : ", err.message);
             return null;
+        }
+    }
+
+    //-----------------------------------------------
+    // Query Valhalla to find a route for travels by car
+    //-----------------------------------------------
+    async function fetchValhallaRoute(coordinates) {
+        // Prepare request to BRouter
+        const url = "https://valhalla1.openstreetmap.de/route";
+        
+        const request = {
+            locations: [],
+            costing: "auto",
+            shape_format: "geojson"
+        };
+        
+        const routerProfileDetails = routerProfiles[context.routerProfile];
+        if (routerProfileDetails.length === 1) {
+            const [key, value] = routerProfileDetails[0].split(":").map(s => s.trim());
+            const parsedValue = value === "true" ? true :
+                    value === "false" ? false :
+                    Number(value);
+
+            request.costing_options = {
+                auto: {
+                    [key]: parsedValue
+                }
+            };
+        }
+        
+        for (let i = 0; i < coordinates.length; i++) {
+            request.locations.push({ 'lat': coordinates[i][1], 'lon': coordinates[i][0] });
+        }
+
+        try {
+            // Fetch BRouter GeoJSON
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(request)
+            });
+
+            if (!response.ok) {
+                if (response.status === 400)
+                    throw new Error(context.language === 'EN' ? "Failed to find a path to this location" : "Pas de chemin trouvé pour ce lieu");
+                else 
+                    throw new Error(context.language === 'EN' ? `HTTP error, status: ${response.status}` : `Erreur HTTP, état: ${response.status}`);
+            }
+
+            // Parse JSON
+            const data = await response.json();
+            const points = [];
+
+            for (const leg of data.trip.legs) {
+
+                // Decode the coordinates returned by Valhalla
+                const latlngs = decodeValhallaPolyline(leg.shape);
+
+                // Request elevation for exactly these coordinates
+                const elevationResponse = await fetch(
+                    "https://valhalla1.openstreetmap.de/height", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            encoded_polyline: leg.shape,
+                            height_precision: 1
+                        })
+                    }
+                );
+
+                if (!elevationResponse.ok) {
+                    throw new Error(context.language === 'EN' ? 
+                        `Valhalla elevation error: ${elevationResponse.status}` :
+                        `Erreur de validation Valhalla : ${elevationResponse.status}`
+                    );
+                }
+
+                const elevationData = await elevationResponse.json();
+
+                if (!Array.isArray(elevationData.height) ||
+                    elevationData.height.length !== latlngs.length) {
+                    throw new Error(context.language === 'EN' ? "Elevation and coordinate counts do not match" : "Les nombres d'altitudes et de coordonnées ne correspondent pas");
+                }
+
+                // Associate each coordinate with its elevation
+                latlngs.forEach(([lat, lng], i) => {
+                    points.push({
+                        lat: lat,
+                        lng: lng,
+                        alt: elevationData.height[i]
+                    });
+                });
+            }
+
+            return points;
+        } catch (err) {
+            console.error(context.language === 'EN' ? "Error fetching route with BRouter: " : "Erreur lors de la recherche d'un itinéraire avec BRouter : ", err.message);
+            displayError(context.language === 'EN' ? "Error fetching route (BRouter: " + err.message + ')' : "Erreur lors de la recherche d'un itinéraire (BRouter : " + err.message + ')');
+            return null;
+        }
+
+        function decodeValhallaPolyline(str) {
+            let index = 0;
+            let lat = 0;
+            let lng = 0;
+            const coordinates = [];
+            const factor = 1e6;
+
+            while (index < str.length) {
+                let shift = 0;
+                let result = 0;
+                let byte;
+
+                do {
+                    byte = str.charCodeAt(index++) - 63;
+                    result |= (byte & 0x1f) << shift;
+                    shift += 5;
+                } while (byte >= 0x20);
+
+                lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+
+                shift = 0;
+                result = 0;
+
+                do {
+                    byte = str.charCodeAt(index++) - 63;
+                    result |= (byte & 0x1f) << shift;
+                    shift += 5;
+                } while (byte >= 0x20);
+
+                lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+
+                coordinates.push([lat / factor, lng / factor]);
+            }
+
+            return coordinates;
         }
     }
 

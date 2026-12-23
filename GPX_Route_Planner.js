@@ -14367,12 +14367,13 @@
 <li>Road cycling (very low traffic): Like the previous profile, but with a stronger preference for roads with very little traffic.</li>
 <li>Gravel: Intended for routes ridden on a gravel bike. Unpaved sections are accepted, but excessively difficult tracks (suitable only for mountain bikes) are avoided.</li>
 <li>Mountain biking: Tracks and trails suitable for mountain biking are preferred.</li>
-<li>Car: Uses paved roads and major routes.</li>
-<li>Car (fast): Like the previous profile, but favoring the shortest route.</li>
-<li>Car (economical): Like the previous profile, but favoring the route with the lowest energy consumption.</li>
+<li>Car (fastest way): Uses paved streets and major roads, favoring the fastest route.</li>
+<li>Car (shortest way): Like the previous profile, but favoring the shortest route.</li>
+<li>Car (avoid motorways): Like the previous profiles, but avoiding motorways.</li>
+<li>Car (avoid tolls): Like the previous profiles, but avoiding toll roads or toll crossings.</li>
 <li>-- crow --: Draws a route in a straight line between two points, whether or not a road or path exists.</li>
 </ul>
-For all travel modes (except the last one), the route is calculated using the BRouter routing service, and the resulting path consists of a series of connected segments. For the last mode, a straight-line segment is simply drawn between two points.
+For all pedestrian and cycling modes, routes are calculated using the BRouter routing service, while the Valhalla routing service is used for all automobile modes. In both cases, the resulting route consists of a sequence of connected line segments. In "crow" mode, the two points are simply connected by a straight-line segment.
 <li>Double-click on a section of the stage to insert a new point.</li>
 <li>Double-click on a point in the stage to delete it.</li>
 <li>Drag and drop a point on the stage to move it.</li>
@@ -14548,12 +14549,13 @@ For all travel modes (except the last one), the route is calculated using the BR
 <li>Cyclisme sur route (trafic très bas) : comme le précédent, en privilégiant les routes de très faible trafic.</li>
 <li>Gravel : destiné aux parcours avec un vélo de type "Gravel". Les sections non goudronnées sont acceptées, mais les chemins trop difficiles (reservés aux VTT) sont évités.</li>
 <li>VTT : les chemins et sentiers praticables en VTT sont choisis de préférence.</li>
-<li>Automobile : les routes goudronnées et les grands axes sont utilisés.</li>
-<li>Automobile (rapide) : comme le précédent, en privilégiant l'itinéraire le plus court.</li>
-<li>Automobile (économique) : comme le précédent, en privilégiant l'itinéraire offrant la plus faible consommation d'énergie.</li>
+<li>Automobile (chemin le plus rapide) : les routes goudronnées et les grands axes sont utilisés et l'itinéraire le plus rapide est préféré.</li>
+<li>Automobile (chemin le plus court) : comme le précédent, en privilégiant l'itinéraire le plus court.</li>
+<li>Automobile (éviter les autoroutes) : comme les précédents, en évitant les autoroutes.</li>
+<li>Automobile (éviter les péages) : comme les précédents, en évitant les péages.</li>
 <li>-- vol d'oiseau -- : permet de tracer un parcours en ligne droite entre deux points, qu'il existe ou non un chemin.</li>
 </ul>
-Pour tous les modes de voyage (sauf le dernier), le parcours est calculé à l'aide du service de routage BRouter et le chemin résultant est constitué d'une série de segments connexes. Pour le dernier, un segment de droite est simplement tracé entre deux points.
+Pour les modes de déplacement pédestres et cyclistes, les itinéraires sont calculés à l'aide du service de routage BRouter, tandis que les modes de déplacement automobiles utilisent le service de routage Valhalla. Dans les deux cas, l'itinéraire obtenu est constitué d'une succession de segments de droite contigus. En mode « vol d'oiseau », les deux points sont simplement reliés par un segment de droite.
 </li>
 <li>Double-cliquer sur une section de l'étape pour insérer un nouveau point.</li>
 <li>Double-cliquer sur un point de l'étape pour le supprimer.</li>

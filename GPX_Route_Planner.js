@@ -6055,8 +6055,6 @@
                     let latlngPrev0 = null;        // Initial position of previous point
                     let latlngPrev = null;         // New position of previous point
                     let calculatedPoints = null;
-                    let calculatedDists = null;
-                    let sectDist = null;
                     if (context.routerProfile != 'crow')  {     // Use BRouter
                         if (stageRef.points.length > 0) {     // Not first point of stage
                             // Search a route to this point with BRouter
@@ -12841,7 +12839,8 @@
                         let eventNb = 0;
                         if (typeof point.evtList !== "undefined")
                             eventNb = point.evtList.length;
-                        console.log("    - Point " + j + ": " + markerNb + " marker, " + eventNb + " events");
+                        const latlng = point.marker.getLatLng();
+                        console.log("    - Point " + j + ": " + markerNb + " marker, " + eventNb + " events. Lat: " + latlng.lat + ", lng: " + latlng.lng + ", alt: " + latlng.alt);
                     });
                 }
 
@@ -12859,7 +12858,7 @@
                         let eventNb = 0;
                         if (typeof section.evtList !== "undefined")
                             eventNb = section.evtList.length;
-                        console.log("    - Section " + j + ": " + polylineNb + " polyline with " + ptsNb + " points, " + eventNb + " events");
+                        console.log("    - Section " + j + ": " + polylineNb + " polyline with " + ptsNb + " points, " + eventNb + " events. Distance: " + section.sectionDist);
                     });
                 }
             });
@@ -13824,11 +13823,13 @@
             ll.alt = interpolateAltitude(ll, latlngs);
         });
 
-        if (context.routerProfile.startsWith('car'))    // No need to insert intermediate points far car routes
-            return smallerLatLngs;
+        // Insert intermediate points (for pedestrian and cycling routes only)
+        let maxInterval = 500;
+        if (context.routerProfile.startsWith("hiking"))
+            maxInterval = 100;
+        else if (context.routerProfile.startsWith("car"))
+            maxInterval = 2000;
 
-        // Insert intermediate points (for pedestrian and bike routes only)
-        const maxInterval = 100;
         let result = [];
 
         for (let i = 0; i < smallerLatLngs.length - 1; i++) {
@@ -13897,9 +13898,9 @@
             return bestAlt;
         }
 
-        //--------------------------------------------------------------------
-        // Calculate flat-earth distance between two nearby geographic points
-        //--------------------------------------------------------------------
+        //------------------------------------------------------------------------------
+        // Calculate flat-earth distance in meters between two nearby geographic points
+        //------------------------------------------------------------------------------
         function flatDistance(latlng1, latlng2) {
             const R = 6378137;
             const rad = Math.PI / 180;
@@ -14361,7 +14362,6 @@
 <li>Cycle touring: Comfortable and pleasant cycling routes. Dedicated cycling infrastructure is preferred, though unpaved sections may occasionally be used.</li>
 <li>Cycle touring (safety): Like the previous profile, but with a stronger preference for safer routes.</li>
 <li>Cycle touring (safety & cycle routes): Like the previous profile, but with a stronger preference for safer routes and official cycle routes.</li>
-<!--li>Cycle touring (safety, cycle routes & paved roads): Like the previous profile, but excluding unpaved sections from the route in addition.</li-->
 <li>Road cycling (fast): Uses paved roads that favor speed, excluding motorways. The shortest route is preferred.</li>
 <li>Road cycling (low traffic): Like the previous profile, but avoiding high-traffic roads.</li>
 <li>Road cycling (very low traffic): Like the previous profile, but with a stronger preference for roads with very little traffic.</li>
@@ -14542,8 +14542,7 @@ For all pedestrian and cycling modes, routes are calculated using the BRouter ro
 <li>Randonnée pédestre (accidenté) : comme le précédent, en privilégiant les sentiers et les parcours accidentés et sportifs.</li>
 <li>Cyclotourisme : parcours cyclistes confortables et agréables. Favorise les voies aménagées pour le vélo, mais des secteurs non goudronnés peuvent éventuellement être empruntés.</li>
 <li>Cyclotourisme (sécurité): comme le précédent, en privilégiant les parcours offrant une meilleure sécurité.</li>
-<li>Cyclotourisme (sécurité & véloroutes): comme le précédent, en privilégiant les parcours offrant une meilleure sécurité et empruntant des véloroutes.</li>
-<!--li>Cyclotourisme (sécurité, véloroutes & goudronné): comme le précédent, en éliminant du parcours les secteurs non goudronnés.</li-->
+<li>Cyclotourisme (sécurité & véloroutes): comme les précédents, en privilégiant les parcours offrant une meilleure sécurité et empruntant des véloroutes.</li>
 <li>Cyclisme sur route (rapide) : les routes goudronnées favorisant la vitesse sont utilisées, à l'exclusion des autoroutes. L'itinéraire le plus court est préféré.</li>
 <li>Cyclisme sur route (trafic bas) : comme le précédent, en évitant les routes de trafic élevé.</li>
 <li>Cyclisme sur route (trafic très bas) : comme le précédent, en privilégiant les routes de très faible trafic.</li>

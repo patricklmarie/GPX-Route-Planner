@@ -4963,7 +4963,7 @@
                     if (!context.routerProfile.startsWith('car'))
                         calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                     else
-                        calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                        calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                     if (!calculatedPoints) {      // When no route is found by BRouter
                         enableStagePointsDragging(stage);
             
@@ -5048,7 +5048,7 @@
                     if (!context.routerProfile.startsWith('car'))
                         calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                     else
-                        calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                        calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                     if (!calculatedPoints) {      // When no route is found by BRouter
                         enableStagePointsDragging(stage);
 
@@ -5502,7 +5502,7 @@
             if (!context.routerProfile.startsWith('car'))
                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
             else
-                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
             if (!calculatedPoints) {    // When no route is found by BRouter
                 enableStagePointsDragging(stage);
         
@@ -6065,7 +6065,7 @@
                             if (!context.routerProfile.startsWith('car'))
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
-                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
 
                             if (!calculatedPoints) {      // When no route is found by BRouter
                                 enableStagePointsDragging(stageRef);
@@ -6104,7 +6104,7 @@
                             if (!context.routerProfile.startsWith('car'))
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
-                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                             if (!calculatedPoints) {   // No route found
                                 enableStagePointsDragging(stageRef);
             
@@ -7840,7 +7840,7 @@
                         if (!context.routerProfile.startsWith('car'))
                             calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                         else
-                            calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                            calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                         if (!calculatedPoints) {   // When no route found
                             enableStagePointsDragging(stageRef);
 
@@ -8033,7 +8033,7 @@
                             if (!context.routerProfile.startsWith('car'))
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
-                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                             if (!calculatedPoints) {    // When no route is found by BRouter
                                 // Restore initial point and sections
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8110,7 +8110,7 @@
                             if (!context.routerProfile.startsWith('car'))
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
-                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                             calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
                             if (!calculatedPoints) {    // When no route was found by BRouter
                                 // Restore initial point and section
@@ -8163,7 +8163,7 @@
                             if (!context.routerProfile.startsWith('car'))
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
-                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                             if (!calculatedPoints) {    // When no route is found by BRouter
                                 // Restore initial section and point
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8217,7 +8217,7 @@
                             if (!context.routerProfile.startsWith('car'))
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
-                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                                calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                             if (!calculatedPoints) {    // When no route was found
                                 // Restore initial point
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8500,7 +8500,7 @@
                         if (!context.routerProfile.startsWith('car'))
                             calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                         else
-                            calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with BRouter
+                            calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
                         if (!calculatedPoints) {    // When no route found by BRouter, restore initial section
                             //displayError(context.language === 'EN' ? "Failed to find a path to this location" : "Aucun chemin trouvé pour ce lieu");
                             sectionRef.polyline.setLatLngs(calculatedPoints0)
@@ -12322,9 +12322,9 @@
     // ADDITIONAL FUNCTIONS *
     //***********************
 
-    //----------------------------------------------------------------------------------------
-    // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter
-    //----------------------------------------------------------------------------------------
+    //----------------------------------------------------------------------------------------------------
+    // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter or Valhalla
+    //----------------------------------------------------------------------------------------------------
     function calculateAscentAndDescentOld(stage) {
         /*console.log("*****************************************************************************************************************************");
         stage.sections.forEach(section => {
@@ -12458,9 +12458,9 @@
         return [ascent, descent];
     }
 
-    //----------------------------------------------------------------------------------------
-    // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter
-    //----------------------------------------------------------------------------------------
+    //----------------------------------------------------------------------------------------------------
+    // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter or Valhalla
+    //----------------------------------------------------------------------------------------------------
     function calculateAscentAndDescent(stage) {
         if (!stage.sections[0] || !stage.sections[0].polyline)
             return [null, null];
@@ -13143,7 +13143,7 @@
     // Query Valhalla to find a route for travels by car
     //-----------------------------------------------
     async function fetchValhallaRoute(coordinates) {
-        // Prepare request to BRouter
+        // Prepare request to Valhalla
         const url = "https://valhalla1.openstreetmap.de/route";
         
         const request = {
@@ -13171,7 +13171,7 @@
         }
 
         try {
-            // Fetch BRouter GeoJSON
+            // Fetch Valhalla GeoJSON
             const response = await fetch(url, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -13234,8 +13234,8 @@
 
             return points;
         } catch (err) {
-            console.error(context.language === 'EN' ? "Error fetching route with BRouter: " : "Erreur lors de la recherche d'un itinéraire avec BRouter : ", err.message);
-            displayError(context.language === 'EN' ? "Error fetching route (BRouter: " + err.message + ')' : "Erreur lors de la recherche d'un itinéraire (BRouter : " + err.message + ')');
+            console.error(context.language === 'EN' ? "Error fetching route with Valhalla: " : "Erreur lors de la recherche d'un itinéraire avec Valhalla : ", err.message);
+            displayError(context.language === 'EN' ? "Error fetching route (Valhalla: " + err.message + ')' : "Erreur lors de la recherche d'un itinéraire (Valhalla : " + err.message + ')');
             return null;
         }
 
@@ -13795,12 +13795,12 @@
         return R * c;
     }
 
-    //---------------------------------------------------------------------------------
-    // Improve the geometry of a section returned by BRouter by decimating the points
-    //---------------------------------------------------------------------------------
+    //--------------------------------------------------------------------------------------------
+    // Improve the geometry of a section returned by BRouter or Valhalla by decimating the points
+    //--------------------------------------------------------------------------------------------
     function improvePolyGeom(latlngs) {
         // Project points
-        //console.log("Points returned by BRouter: " + latlngs.length);
+        //console.log("Points returned by BRouter or Valhalla: " + latlngs.length);
 
         const projected = latlngs.map(ll => {
             const p = map.options.crs.project(ll);

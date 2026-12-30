@@ -12549,7 +12549,7 @@
         }
 
         /*if (maxPoint !== null)
-            console.log("MaxPoint section: " + maxPoint.sectionIdx + " and position: " + maxPoint.segmentIdx);
+            console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt);
         else
             console.log("MaxPoint: null");*/
 
@@ -12615,7 +12615,7 @@
                                 relDist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];                                
                             }
 
-                            if (maxPoint.alt === null || relDist < routerSmoothingDists[maxPoint.router].min) {
+                            if (maxPoint.alt === null || (relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
                                 // Point is ignored
                             } else if (relDist < routerSmoothingDists[maxPoint.router].max) {
                                 afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
@@ -12638,7 +12638,7 @@
             }
 
             /*if (maxPoint !== null)
-                console.log("MaxPoint section: " + maxPoint.sectionIdx + " and position: " + maxPoint.segmentIdx);
+                console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt);
             else
                 console.log("MaxPoint: null");*/
 
@@ -12655,17 +12655,17 @@
 
             smoothedAlt = totalAlt / (beforeSmoothPoints.length + afterSmoothPoints.length + 1);
 
-            if (smoothedAlt - prevSmoothedAlt > 0)      // Remove some noise
+            if (smoothedAlt - prevSmoothedAlt > 0)
                 ascent += smoothedAlt - prevSmoothedAlt;
             else if (smoothedAlt - prevSmoothedAlt < 0)
                 descent += smoothedAlt - prevSmoothedAlt;
 
-            /*let beforeData = "Before pts: ";
+            let beforeData = "Before pts: ";
             beforeSmoothPoints.forEach(point => {
                 beforeData += point.dist + "/" + point.alt + ", ";
             });
 
-            let afterData = "After pts: ";
+            /*let afterData = "After pts: ";
             afterSmoothPoints.forEach(point => {
                 afterData += point.dist + "/" + point.alt + ", ";
             });
@@ -12892,24 +12892,46 @@
                         let polylineNb = 0;
                         let ptsNb = 0;
                         let coords = "";
+                        let segDists = "";
                         if (typeof section.polyline !== "undefined") {
                             if (section.polyline != null) {
                                 polylineNb = 1;
                                 const latlngs = section.polyline.getLatLngs();
                                 ptsNb = latlngs.length;
                                 latlngs.forEach((latlng, i) => {
-                                    if (i !== 0)
+                                    if (i === 0) {
+                                        coords += latlng.lat + "/" + latlng.lng + "/";
+                                        if (latlng.alt)
+                                            coords += latlng.alt;
+                                        else 
+                                            coords += "?";
+                                        segDists += section.segmentDists[i];
+                                    } else if (i === latlngs.length - 1) {
                                         coords += ", ";
-                                    coords += latlng.lat + "/" + latlng.lng + "/";
-                                    if (latlng.alt)
-                                        coords += latlng.alt;
+                                        coords += latlng.lat + "/" + latlng.lng + "/";
+                                        if (latlng.alt)
+                                            coords += latlng.alt;
+                                        else 
+                                            coords += "?";
+                                    } else {
+                                        coords += ", ";
+                                        segDists += ", ";
+                                        coords += latlng.lat + "/" + latlng.lng + "/";
+                                        if (latlng.alt)
+                                            coords += latlng.alt;
+                                        else 
+                                            coords += "?";
+                                        segDists += section.segmentDists[i];
+                                    }
                                 });
                             }
                         }
                         let eventNb = 0;
                         if (typeof section.evtList !== "undefined")
                             eventNb = section.evtList.length;
-                        console.log("    - Section " + j + ": " + polylineNb + " polyline with " + ptsNb + " points, " + eventNb + " events, distance: " + section.sectionDist + ", coordinates : [" + coords + "]");
+                        console.log("    - Section " + j + ": " + polylineNb + " polyline with " + ptsNb + " points, " + eventNb + " events, distance: " + 
+                            section.sectionDist + ", router profile: " + section.routerProfile + ",\n      coordinates : [" + coords + "]" + 
+                            ",\n      segment distances : [" + segDists + "]");
                     });
                 }
             });

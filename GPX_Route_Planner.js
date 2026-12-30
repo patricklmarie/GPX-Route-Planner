@@ -5519,27 +5519,41 @@
             stageAfter.sections.length = 0;
 
             while (calculatedPoints.length > 0) {
-                const calculatedPoints2 = calculatedPoints.slice(0, 50);
+                if (calculatedPoints.length > 100) {
+                    const calculatedPoints2 = calculatedPoints.slice(0, 100);
+                    calculatedPoints = calculatedPoints.slice(99);
 
-                if (!calculatedPoints2[0].alt)
-                    calculatedPoints2[0].alt = await fetchOpenMeteoElevation(calculatedPoints2[0]);
-                if (stageAfter.points.length === 0)
-                    stageAfter.points.push({ 'latlng': calculatedPoints2[0] })
-
-                if (calculatedPoints2.length > 2) {
-                    calculatedPoints = calculatedPoints.slice(50);
-    
+                    if (!calculatedPoints2[0].alt)
+                        calculatedPoints2[0] = await fetchOpenMeteoElevation(calculatedPoints2[0]);
+                    
                     if (!calculatedPoints2[calculatedPoints2.length - 1].alt) {
-                        calculatedPoints2[calculatedPoints2.length - 1].alt = await fetchOpenMeteoElevation(calculatedPoints2[calculatedPoints2.length - 1]);
-                        calculatedPoints[0].alt = calculatedPoints2[calculatedPoints2.length - 1].alt;
+                        calculatedPoints2[calculatedPoints2.length - 1] = await fetchOpenMeteoElevation(calculatedPoints2[calculatedPoints2.length - 1]);
+                        calculatedPoints[0] = calculatedPoints2[calculatedPoints2.length - 1];
                     }
 
-                    stageAfter.sections.push({ 'latlngs': calculatedPoints2 });
-                } else {
-                    calculatedPoints.length = 0;
-                }
+                    if (stageAfter.points.length === 0)     // First point
+                        stageAfter.points.push({ 'latlng': calculatedPoints2[0] })
 
-                stageAfter.points.push({ 'latlng': calculatedPoints2[calculatedPoints2.length - 1] });
+                    stageAfter.sections.push({ 'latlngs': calculatedPoints2 });
+
+                    stageAfter.points.push({ 'latlng': calculatedPoints2[calculatedPoints2.length - 1] });
+                } else {
+                    const calculatedPoints2 = calculatedPoints.slice();
+                    calculatedPoints.length = 0;
+
+                    if (!calculatedPoints2[0].alt)
+                        calculatedPoints2[0] = await fetchOpenMeteoElevation(calculatedPoints2[0]);
+                    
+                    if (calculatedPoints2.length > 1 && !calculatedPoints2[calculatedPoints2.length - 1].alt)
+                        calculatedPoints2[calculatedPoints2.length - 1] = await fetchOpenMeteoElevation(calculatedPoints2[calculatedPoints2.length - 1]);
+
+                    if (stageAfter.points.length === 0)     // First point
+                        stageAfter.points.push({ 'latlng': calculatedPoints2[0] })
+
+                    stageAfter.sections.push({ 'latlngs': calculatedPoints2 });
+
+                    stageAfter.points.push({ 'latlng': calculatedPoints2[calculatedPoints2.length - 1] });
+                }
             }
         } else {    // When BRouter is not used
             latlngs.forEach((latlng, j) =>{
@@ -6079,11 +6093,11 @@
                             calculatedPoints = improvePolyGeom(calculatedPoints);  // Simplify geometry of new section by removing part of the points
 
                             // Check whether altitude was found for first point and find it if necessary
-                            if (!calculatedPoints[0].alt || calculatedPoints[0].alt == null)
+                            if (!calculatedPoints[0].alt)
                                 calculatedPoints[0] = await fetchOpenMeteoElevation(calculatedPoints[0]);
 
                             // Check whether altitude was found for last point and find it if necessary
-                            if (!calculatedPoints[calculatedPoints.length - 1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
+                            if (!calculatedPoints[calculatedPoints.length - 1].alt)
                                 calculatedPoints[calculatedPoints.length - 1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length - 1]);
                             
                             latlng = calculatedPoints[calculatedPoints.length - 1];     // Adjust new point's position using BRouter response
@@ -6117,7 +6131,7 @@
                             latlng = calculatedPoints[0];       // Adjust position to be assigned to new point
 
                             // Check whether altitude was found for new point and find it if necessary
-                            if (!latlng.alt || latlng.alt == null) {
+                            if (!latlng.alt) {
                                 latlng = await fetchOpenMeteoElevation(latlng);
                                 calculatedPoints[0] = latlng;
                             }
@@ -7688,14 +7702,14 @@
     //-----------------------------------
     function setPoints4Edit(i) {
         for (let j = 0; j < stages[i].points.length; j++) {
-            setPoint4Edt(i, j);     // Set point layout and event listeners for edit stage status
+            setPoint4Edit(i, j);     // Set point layout and event listeners for edit stage status
         }
     }
 
     //-------------------------------------------------------------
     // Set point layout and event listeners for edit stage status
     //-------------------------------------------------------------
-    function setPoint4Edt(i, j) {
+    function setPoint4Edit(i, j) {
         const stage = stages[i];
         const point = stage.points[j];
 
@@ -7853,11 +7867,11 @@
                         calculatedPoints = improvePolyGeom(calculatedPoints);  // Simplify geometry of new section by removing part of the points
                                
                         // Check whether altitude was found for first point and find it if necessary
-                        if (!calculatedPoints[0].alt || calculatedPoints[0].alt == null)
+                        if (!calculatedPoints[0].alt)
                             calculatedPoints[0] = await fetchOpenMeteoElevation(calculatedPoints[0]);
 
                         // Check whether altitude was found for last point and find it if necessary
-                        if (!calculatedPoints[calculatedPoints.length -1].alt || calculatedPoints[calculatedPoints.length -1].alt == null)
+                        if (!calculatedPoints[calculatedPoints.length -1].alt)
                             calculatedPoints[calculatedPoints.length -1] = await fetchOpenMeteoElevation(calculatedPoints[calculatedPoints.length -1]);
 
                         let latlngPrev1 = calculatedPoints[0];     // Prepare to adjust previous point's and previous section's positions
@@ -7865,7 +7879,7 @@
                             latlngPrev0 = null;
                             latlngPrev1 = null;
                         } else {
-                            if (!latlngPrev1.alt || latlngPrev1.alt == null) {    // Find alt if missing
+                            if (!latlngPrev1.alt) {    // Find alt if missing
                                 latlngPrev1 = await fetchOpenMeteoElevation(latlngPrev1);
                                 calculatedPoints[0] = latlngPrev1;
                             }
@@ -7876,7 +7890,7 @@
                             latlngNext0 = null;
                             latlngNext1 = null;
                         } else {
-                            if (!latlngNext1.alt || latlngNext1.alt == null) {
+                            if (!latlngNext1.alt) {
                                 latlngNext1 = await fetchOpenMeteoElevation(latlngNext);
                                 calculatedPoints[calculatedPoints.length - 1] = latlngNext1;
                             }
@@ -8057,36 +8071,33 @@
                             let closestPt = closestSegAndPt.point;
                             
                             // Check whether altitude was found for new point and find it if necessary
-                            if (!closestPt.alt || closestPt.alt == null)
+                            if (!closestPt.alt)
                                 closestPt = await fetchOpenMeteoElevation(closestPt);
 
                             // Prepare set of points to build section before the dragged point
-                            calculatedPoints1 = calculatedPoints.slice(0, idx + 1);
+                            calculatedPoints1 = improvePolyGeom(calculatedPoints.slice(0, idx + 1));    // Simplify the sections geometry by getting rid of part of the points
                             calculatedPoints1.push(closestPt);
-                            calculatedPoints1 = improvePolyGeom(calculatedPoints1);    // Simplify the sections geometry by getting rid of part of the points
                             // Prepare set of points to build section after the dragged point
-                            calculatedPoints2 = [closestPt].concat(calculatedPoints.slice(idx + 1));
-                            calculatedPoints2 = improvePolyGeom(calculatedPoints2);   // Simplify the sections geometry by getting rid of part of the points
+                            calculatedPoints2 = improvePolyGeom(calculatedPoints.slice(idx + 1));   // Simplify the sections geometry by getting rid of part of the points
+                            calculatedPoints2 = [closestPt].concat(calculatedPoints2);
                             latlng = closestPt;     // Replace the coordinates of the dragged point with those of the closest point
         
                             // Adjust previous point's and previous section's positions
-                            if (!calculatedPoints1[0].alt || calculatedPoints1[0].alt == null)    // Find alt if missing
+                            if (!calculatedPoints1[0].alt)    // Find alt if missing
                                 calculatedPoints1[0] = await fetchOpenMeteoElevation(calculatedPoints1[0]);
                             stageRef.points[jRef - 1].marker.setLatLng(calculatedPoints1[0]);
                             if (stageRef.sections[jRef - 2]) {
                                 let latlngs = stageRef.sections[jRef - 2].polyline.getLatLngs()
-                                latlngs.pop();
-                                latlngs.push(calculatedPoints1[0]);
+                                latlngs[latlngs.length - 1] = calculatedPoints1[0];
                                 stageRef.sections[jRef - 2].polyline.setLatLngs(latlngs);
                             }
                             // Adjust next point's and next section's positions
-                            if (!calculatedPoints2[calculatedPoints2.length - 1].alt || calculatedPoints2[calculatedPoints2.length - 1].alt == null)    // Find alt if missing
+                            if (!calculatedPoints2[calculatedPoints2.length - 1].alt)    // Find alt if missing
                                 calculatedPoints2[calculatedPoints2.length - 1] = await fetchOpenMeteoElevation(calculatedPoints2[calculatedPoints2.length - 1]);
                             stageRef.points[jRef + 1].marker.setLatLng(calculatedPoints2[calculatedPoints2.length - 1]);
                             if (stageRef.sections[jRef + 1]) {
                                 let latlngs = stageRef.sections[jRef + 1].polyline.getLatLngs()
-                                latlngs.shift();
-                                latlngs = [calculatedPoints2[calculatedPoints2.length - 1]].concat(latlngs);
+                                latlngs[0] = calculatedPoints2[calculatedPoints2.length - 1];
                                 stageRef.sections[jRef + 1].polyline.setLatLngs(latlngs);
                             }
                         } else {    // When BRouter is not used
@@ -8111,7 +8122,6 @@
                                 calculatedPoints = await fetchBRouterRoute(coordinates);    // Find route to new point with BRouter
                             else
                                 calculatedPoints = await fetchValhallaRoute(coordinates);    // Find route to new point with Valhalla
-                            calculatedPoints = await fetchBRouterRoute(coordinates);    // Query BRouter for a route
                             if (!calculatedPoints) {    // When no route was found by BRouter
                                 // Restore initial point and section
                                 pointRef.marker.setLatLng(initMarkerLatlng);
@@ -8129,18 +8139,19 @@
                             }
                             calculatedPoints = improvePolyGeom(calculatedPoints);   // Simplify the sections geometry by getting rid of part of the points
                             latlng = calculatedPoints[0];
-                            if (!latlng.alt || latlng.alt == null)    // Find alt if missing
+                            if (!latlng.alt)    // Find alt if missing
                                 latlng = await fetchOpenMeteoElevation(latlng);
+                            calculatedPoints[0] = latlng;
 
                             // Adjust next point's and next section's positions
                             let latlngx = calculatedPoints[calculatedPoints.length - 1];
-                            if (!latlngx.alt || latlngx.alt == null)    // Find alt if missing
+                            if (!latlngx.alt)    // Find alt if missing
                                 latlngx = await fetchOpenMeteoElevation(latlngx);
+                            calculatedPoints[calculatedPoints.length - 1] = latlngx;    
                             stageRef.points[1].marker.setLatLng(latlngx);
                             if (stageRef.sections[1]) {
                                 let latlngs = stageRef.sections[1].polyline.getLatLngs()
-                                latlngs.shift();
-                                latlngs = [latlngx].concat(latlngs);
+                                latlngs[0] = latlngx;
                                 stageRef.sections[1].polyline.setLatLngs(latlngs);
                             }
                         } else {    // When BRouter is not used
@@ -8182,15 +8193,17 @@
                             }
                             calculatedPoints = improvePolyGeom(calculatedPoints);   // Simplify the sections geometry by getting rid of part of the points
                             latlng = calculatedPoints[calculatedPoints.length - 1];
-                            if (!latlng.alt || latlng.alt == null) {    // Find alt if missing
+                            if (!latlng.alt) {    // Find alt if missing
                                 latlng = await fetchOpenMeteoElevation(latlng);
                                 calculatedPoints[calculatedPoints.length - 1] = latlng;
                             }
 
                             // Adjust previous point's and previous section's positions
                             let latlng0 = calculatedPoints[0];
-                            if (!latlng0.alt || latlng0.alt == null)    // Find alt if missing
+                            if (!latlng0.alt) {   // Find alt if missing
                                 latlng0 = await fetchOpenMeteoElevation(latlng0);
+                                calculatedPoints[0] = latlng0;
+                            }
                             stageRef.points[jRef - 1].marker.setLatLng(latlng0);
                             if (stageRef.sections[jRef - 2]) {
                                 let latlngs = stageRef.sections[jRef - 2].polyline.getLatLngs()
@@ -8235,7 +8248,7 @@
                             latlng = calculatedPoints[0];     // Update point's position
 
                             // Check whether altitude was found for first point and find it if necessary
-                            if (!latlng.alt || latlng.alt == null)
+                            if (!latlng.alt)
                                 latlng = await fetchOpenMeteoElevation(latlng);
                         } else
                             latlng = await fetchOpenMeteoElevation(latlng);
@@ -8328,7 +8341,7 @@
 
         // Set event listener on section for double-click
         const section_dblclick = (function(stageRef, sectionRef) {
-            return function(e) {
+            return async function(e) {
                 if (context.operationInProcess) {
                     displayError(context.language === 'EN' ? 'Another operation is in process' : 'Une autre operation est en cours');
                     
@@ -8360,13 +8373,16 @@
 
                 const eLatLng = e.latlng;   // Retrieve clicked coordinates
                 const latlngs = sectionRef.polyline.getLatLngs();   // Retrieve section points
-                const {index: idx, point: latlng} = findClosestSectionAndPoint(latlngs, e.latlng);  // Find section point closest to the clicked point
+                let {index: idx, point: latlng} = findClosestSectionAndPoint(latlngs, e.latlng);  // Find section point closest to the clicked point
 
                 if (idx < 0) {
                     context.operationInProcess = false;
 
                     return;     // When closest point was not found
                 }
+
+                if (!latlng.alt)
+                    latlng = await fetchOpenMeteoElevation(latlng);
 
                 const beforeState = { sectionPoints: latlngs };
                 const afterState = { prevPointIdx: idx, newPoint: latlng };
@@ -8521,16 +8537,20 @@
                         const closestSegAndPt = findClosestSectionAndPoint(calculatedPoints, latlng);
                         const idx = closestSegAndPt.index;
                         let closestPt = closestSegAndPt.point;
-                        if (!closestPt.alt || closestPt.alt == null)    // Find alt if missing
+                        if (!closestPt.alt)    // Find alt if missing
                             closestPt = await fetchOpenMeteoElevation(closestPt);
 
                         // Prepare set of points before the cursor's position (and finishing with it)
-                        calculatedPoints1 = calculatedPoints.slice(0, idx + 1);
+                        calculatedPoints1 = improvePolyGeom(calculatedPoints.slice(0, idx + 1));    // Get rid of part of the points (not to handle too many data)
                         calculatedPoints1.push(closestPt);
-                        calculatedPoints1 = improvePolyGeom(calculatedPoints1);    // Get rid of part of the points (not to handle too many data)
+                        if (!calculatedPoints1[0].alt)
+                            calculatedPoints1[0] = await fetchOpenMeteoElevation(calculatedPoints1[0]);
+
                         // Prepare set of points after the cursor's position (and starting with it)
-                        calculatedPoints2 = [closestPt].concat(calculatedPoints.slice(idx + 1));
-                        calculatedPoints2 = improvePolyGeom(calculatedPoints2);    // Get rid of part of the points (not to handle too many data)
+                        calculatedPoints2 = improvePolyGeom(calculatedPoints.slice(idx + 1));    // Get rid of part of the points (not to handle too many data)
+                        calculatedPoints2 = [closestPt].concat(calculatedPoints2);
+                        if (!calculatedPoints2[calculatedPoints2.length - 1].alt)
+                            calculatedPoints2[calculatedPoints2.length - 1] = await fetchOpenMeteoElevation(calculatedPoints2[calculatedPoints2.length - 1]);
                         latlng = closestPt;
 
                         // Prepare first point ajustment if needed
@@ -8539,8 +8559,10 @@
                             prevPoint0 = null;
                             prevPoint1 = null;
                         } else {
-                            if (!prevPoint1.alt || prevPoint1.alt == null)    // Find alt if missing
+                            if (!prevPoint1.alt) {   // Find alt if missing
                                 prevPoint1 = await fetchOpenMeteoElevation(prevPoint1);
+                                calculatedPoints1[0] = prevPoint1;
+                            }
                         }
 
                         // Prepare last point ajustment if needed
@@ -8549,8 +8571,10 @@
                             nextPoint0 = null;
                             nextPoint1 = null;
                         } else {
-                            if (!nextPoint1.alt || nextPoint1.alt == null)    // Find alt if missing
+                            if (!nextPoint1.alt) {   // Find alt if missing
                                 nextPoint1 = await fetchOpenMeteoElevation(nextPoint1);
+                                calculatedPoints2[calculatedPoints2.length - 1] = nextPoint1;
+                            }
                         } 
                     } else {    // When BRouter not used, prepare set of points
                         latlng = await fetchOpenMeteoElevation(latlng);
@@ -9046,7 +9070,7 @@
 
             // Set event listener on section for click
             const section_click_for_split = (function(stageRef, sectionRef) {
-                return function(e) {
+                return async function(e) {
                     const iRef = stages.indexOf(stageRef);  // Retrieve stage index
                     if (iRef === -1) {
                         map.getContainer().style.cursor = 'crosshair';
@@ -9076,7 +9100,7 @@
 
                     const eLatLng = e.latlng;   // Retrieve clicked coordinates
                     const latlngs = sectionRef.polyline.getLatLngs();   // Retrieve section points
-                    const {index: idx, point: latlng} = findClosestSectionAndPoint(latlngs, e.latlng);  // Find section point closest to the clicked point
+                    let {index: idx, point: latlng} = findClosestSectionAndPoint(latlngs, e.latlng);  // Find section point closest to the clicked point
                     if (idx < 0) {
                         map.getContainer().style.cursor = 'crosshair';
 
@@ -9087,6 +9111,10 @@
                         return;     // When closest point was not found
                     }
                     
+                    // Check whether altitude was found for first point and find it if necessary
+                    if (!latlng.alt)
+                        latlng = await fetchOpenMeteoElevation(latlng);
+
                     const latlngs1 = latlngs.slice(0, idx + 1).concat([latlng]);     // Retrieve the points before the closest point (including it)
                     const latlngs2 = [latlng].concat(latlngs.slice(idx + 1)); // Retrieve the points after the closest points (including it)
                     
@@ -9111,7 +9139,7 @@
 
             // Set event listener on point for click
             const point_click_for_split = (function(stageRef, pointRef) {
-                return function(e) {
+                return async function(e) {
                     const iRef = stages.indexOf(stageRef);  // Retrieve stage index
                     if (iRef === -1) {
                         map.getContainer().style.cursor = 'crosshair';
@@ -9141,6 +9169,10 @@
 
                         return;  // Stage cannot be split at first and last points
                     }
+
+                    // Check whether altitude was found for point and find it if necessary
+                    if (!stageRef.points[jRef].marker.getLatLng().alt)
+                        stageRef.points[jRef].marker.setLatLng(await fetchOpenMeteoElevation(stageRef.points[jRef].marker.getLatLng()));
 
                     L.DomEvent.stopPropagation(e);  // Prevent map click from firing
 
@@ -9184,11 +9216,13 @@
         function removeSplitHandlers(stage) {
             for (const collection of [stage.sections, stage.points]) {
                 for (const item of collection) {
-                    for (let j = item.evtList.length - 1; j >= 0; j--) {
-                        const evt = item.evtList[j];
-                        if (evt.role === 'split') {
-                            evt.target.removeEventListener(evt.type, evt.handler);
-                            item.evtList.splice(j, 1);
+                    if (item.evtList) {
+                        for (let j = item.evtList.length - 1; j >= 0; j--) {
+                            const evt = item.evtList[j];
+                            if (evt.role === 'split') {
+                                evt.target.removeEventListener(evt.type, evt.handler);
+                                item.evtList.splice(j, 1);
+                            }
                         }
                     }
                 }
@@ -9532,7 +9566,7 @@
             stage.points.push({marker: newMarker, evtList: []});   // Add point to stage
 
 
-            setPoint4Edt(stageIdx, stage.points.length - 1);     // Set new point's layout and event listeners for edit mode
+            setPoint4Edit(stageIdx, stage.points.length - 1);     // Set new point's layout and event listeners for edit mode
 
             // Add a section and update distance
             if (stage.points.length > 1) {  // When not first point
@@ -10451,7 +10485,7 @@
                 bubblingMouseEvents: true
             }).addTo(map);
             stage.points = [{ marker: newMarker, evtList: [] }].concat(stage.points);
-            setPoint4Edt(stageIdx, 0);     // Set new point's layout and event listeners for edit mode
+            setPoint4Edit(stageIdx, 0);     // Set new point's layout and event listeners for edit mode
 
             if (this.before.section != null) {
                 const newPolyline = L.polyline(this.before.section).addTo(map);
@@ -10611,7 +10645,7 @@
                 bubblingMouseEvents: true
             }).addTo(map);
             stage.points.push({ marker: newMarker, evtList: [] });
-            setPoint4Edt(stageIdx, stage.points.length - 1);     // Set new point's layout and event listeners for edit mode
+            setPoint4Edit(stageIdx, stage.points.length - 1);     // Set new point's layout and event listeners for edit mode
 
             if (this.before.section != null) {
                 const newPolyline = L.polyline(this.before.section).addTo(map);
@@ -10894,7 +10928,7 @@
             }).addTo(map);
             stage.points.splice(this.pointIdx, 0, { marker: newMarker, evtList: [] });   // Add point to stage
 
-            setPoint4Edt(stageIdx, this.pointIdx);     // Set new point's layout and event listeners for edit mode
+            setPoint4Edit(stageIdx, this.pointIdx);     // Set new point's layout and event listeners for edit mode
 
             // Adjust layout of previous and next points 
             if (this.pointIdx === 0) {
@@ -11291,7 +11325,7 @@
             }).addTo(map);
             stage.points.splice(this.sectionIdx + 1, 0, {marker: newMarker2, evtList: []});   // Add new point to stage points
 
-            setPoint4Edt(stageIdx, this.sectionIdx + 1);   // Set new point's layout and event listeners for edit mode
+            setPoint4Edit(stageIdx, this.sectionIdx + 1);   // Set new point's layout and event listeners for edit mode
 
             // Update stage information to be displayed in popup and show it (if selected)
             updateStageDataNProfile(stage, true);
@@ -11681,7 +11715,7 @@
             }).addTo(map);
             stage.points.splice(this.sectionIdx + 1, 0, {marker: newMarker, evtList: []});   // Add new point to stage points
 
-            setPoint4Edt(stageIdx, this.sectionIdx + 1);   // Set new point's layout and event listeners for edit mode
+            setPoint4Edit(stageIdx, this.sectionIdx + 1);   // Set new point's layout and event listeners for edit mode
 
             // Adjust previous point's and previous section's positions
             if (this.before.prevPoint !== null && this.after.prevPoint !== null) {
@@ -12514,6 +12548,11 @@
             }
         }
 
+        /*if (maxPoint !== null)
+            console.log("MaxPoint section: " + maxPoint.sectionIdx + " and position: " + maxPoint.segmentIdx);
+        else
+            console.log("MaxPoint: null");*/
+
         // Initialize ascent and descent with first point
         let totalAlt = curPoint.alt;
         afterSmoothPoints.forEach(point => {
@@ -12526,15 +12565,14 @@
             afterData += point.dist + "/" + point.alt + ", ";
         });
 
-        console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt0 + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
-            ", Ascent: 0, Descent: 0\n" + afterData + "\n");
-        */
-
+        console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
+            ", Ascent: 0, Descent: 0\n" + afterData + "\n");*/
+        
         prevSmoothedAlt = smoothedAlt;
 
         // Loop on all other points to complete calculation 
         for ( ; ; ) {
-            // Move curPoint to beforeSmothPoints
+            // Move curPoint to beforeSmoothPoints
             beforeSmoothPoints.push({ alt: curPoint.alt, dist: curPoint.dist, router: curPoint.router });
 
             // Update curPoint with afterSmoothPoints or maxPoint
@@ -12579,7 +12617,7 @@
 
                             if (maxPoint.alt === null || relDist < routerSmoothingDists[maxPoint.router].min) {
                                 // Point is ignored
-                            } else if (maxPoint.dist - curPoint.dist < routerSmoothingDists[maxPoint.router].max) {
+                            } else if (relDist < routerSmoothingDists[maxPoint.router].max) {
                                 afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
                                 relDist = 0;
                             } else
@@ -12598,6 +12636,11 @@
                     }
                 }
             }
+
+            /*if (maxPoint !== null)
+                console.log("MaxPoint section: " + maxPoint.sectionIdx + " and position: " + maxPoint.segmentIdx);
+            else
+                console.log("MaxPoint: null");*/
 
             // Update ascent and descent
             totalAlt = curPoint.alt;
@@ -12628,9 +12671,8 @@
             });
 
             console.log("Dist: " + curPoint.dist + ", Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: " + beforeSmoothPoints.length + 
-                ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData + "\n");
-            */
-
+                ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData + "\n");*/
+            
             prevSmoothedAlt = smoothedAlt;
         }
 
@@ -12840,7 +12882,7 @@
                         if (typeof point.evtList !== "undefined")
                             eventNb = point.evtList.length;
                         const latlng = point.marker.getLatLng();
-                        console.log("    - Point " + j + ": " + markerNb + " marker, " + eventNb + " events. Lat: " + latlng.lat + ", lng: " + latlng.lng + ", alt: " + latlng.alt);
+                        console.log("    - Point " + j + ": " + markerNb + " marker, " + eventNb + " events, coordinates: " + latlng.lat + "/" + latlng.lng + "/" + latlng.alt);
                     });
                 }
 
@@ -12849,16 +12891,25 @@
                     stage.sections.forEach((section, j) => {
                         let polylineNb = 0;
                         let ptsNb = 0;
+                        let coords = "";
                         if (typeof section.polyline !== "undefined") {
                             if (section.polyline != null) {
                                 polylineNb = 1;
-                                ptsNb = section.polyline.getLatLngs().length;
+                                const latlngs = section.polyline.getLatLngs();
+                                ptsNb = latlngs.length;
+                                latlngs.forEach((latlng, i) => {
+                                    if (i !== 0)
+                                        coords += ", ";
+                                    coords += latlng.lat + "/" + latlng.lng + "/";
+                                    if (latlng.alt)
+                                        coords += latlng.alt;
+                                });
                             }
                         }
                         let eventNb = 0;
                         if (typeof section.evtList !== "undefined")
                             eventNb = section.evtList.length;
-                        console.log("    - Section " + j + ": " + polylineNb + " polyline with " + ptsNb + " points, " + eventNb + " events. Distance: " + section.sectionDist);
+                        console.log("    - Section " + j + ": " + polylineNb + " polyline with " + ptsNb + " points, " + eventNb + " events, distance: " + section.sectionDist + ", coordinates : [" + coords + "]");
                     });
                 }
             });
@@ -13068,7 +13119,6 @@
     async function fetchOpenMeteoElevation(latlng) {
         // Prepare request to Open-Meteo Elevation
         const url = "https://api.open-meteo.com/v1/elevation?latitude=" + latlng.lat + "&longitude=" + latlng.lng;
-        console.log(url);
 
         try {
             // Fetch Open Elevation

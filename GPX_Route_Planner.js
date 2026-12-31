@@ -12508,10 +12508,9 @@
         let curPoint = { 'alt': stage.sections[0].polyline.getLatLngs()[0].alt, 'dist': 0, 'router': stage.sections[0].routerProfile };
         let beforeSmoothPoints = [];    // Set of points before the current point used for smoothing
         let afterSmoothPoints = [];    // Set of points after the current point used for smoothing
-        let maxPoint = { 'sectionIdx': 0, 'segmentIdx': 1, dist: 0 };
+        let maxPoint = { 'sectionIdx': 0, 'segmentIdx': 1, dist: 0, relDist: 0 };
 
         // Initialize afterSmoothPoints and maxPoint
-        let relDist = 0;
         for ( ; ; ) {
             if (maxPoint.sectionIdx < stage.sections.length) {
                 if (maxPoint.segmentIdx === 1 || maxPoint.segmentIdx < latlngs.length) {
@@ -12526,14 +12525,16 @@
                         maxPoint.alt = null;
 
                     maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
-                    relDist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
+                    if (afterSmoothPoints.length > 0)
+                        maxPoint.relDist = maxPoint.dist - afterSmoothPoints[afterSmoothPoints.length - 1].dist;
+                    else
+                        maxPoint.relDist = maxPoint.dist - curPoint.dist;
                     
-                    if (maxPoint.alt === null || relDist < routerSmoothingDists[maxPoint.router].min) {
+                    if (maxPoint.alt === null || (maxPoint.relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
                         // Point is ignored
-                    } else if (maxPoint.dist - curPoint.dist <= routerSmoothingDists[maxPoint.router].max) {
+                    } else if (maxPoint.dist - curPoint.dist <= routerSmoothingDists[maxPoint.router].max)
                         afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
-                        relDist = 0;
-                    } else
+                    else
                         break;      // All nearby points have been found
 
                     maxPoint.segmentIdx++;
@@ -12597,7 +12598,6 @@
 
             // Update afterSmoothPoints and maxPoint
             if (maxPoint !== null) {
-                relDist = 0;
                 for ( ; ; ) {
                     if (maxPoint.sectionIdx < stage.sections.length) {
                         if (maxPoint.segmentIdx < latlngs.length) {
@@ -12612,16 +12612,18 @@
                                     maxPoint.alt = null;
                                 
                                 maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
-                                relDist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];                                
+                                if (afterSmoothPoints.length > 0)
+                                    maxPoint.relDist = maxPoint.dist - afterSmoothPoints[afterSmoothPoints.length - 1].dist;
+                                else
+                                    maxPoint.relDist = maxPoint.dist - curPoint.dist;                              
                             }
 
-                            if (maxPoint.alt === null || (relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
+                            if (maxPoint.alt === null || (maxPoint.relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
                                 // Point is ignored
-                            } else if (relDist < routerSmoothingDists[maxPoint.router].max) {
+                            } else if (maxPoint.dist - curPoint.dist <= routerSmoothingDists[maxPoint.router].max)
                                 afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
-                                relDist = 0;
-                            } else
-                                break;      // All nearby points hae=ve been found
+                            else
+                                break;      // All nearby points have been found
                             
                             maxPoint.segmentIdx++;
                             maxPoint.alt = null;
@@ -12660,12 +12662,12 @@
             else if (smoothedAlt - prevSmoothedAlt < 0)
                 descent += smoothedAlt - prevSmoothedAlt;
 
-            let beforeData = "Before pts: ";
+            /*let beforeData = "Before pts: ";
             beforeSmoothPoints.forEach(point => {
                 beforeData += point.dist + "/" + point.alt + ", ";
             });
 
-            /*let afterData = "After pts: ";
+            let afterData = "After pts: ";
             afterSmoothPoints.forEach(point => {
                 afterData += point.dist + "/" + point.alt + ", ";
             });

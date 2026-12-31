@@ -12373,6 +12373,7 @@
         let beforeSmoothPoints = [];    // Set of points before the current point used for smoothing
         let afterSmoothPoints = [];    // Set of points after the current point used for smoothing
         let maxPoint = { 'sectionIdx': 0, 'segmentIdx': 1, dist: 0, relDist: 0 };
+        let skippedPtsNb = 0;
 
         // Initialize afterSmoothPoints and maxPoint
         for ( ; ; ) {
@@ -12395,7 +12396,7 @@
                         maxPoint.relDist = maxPoint.dist - curPoint.dist;
                     
                     if (maxPoint.alt === null || (maxPoint.relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
-                        // Point is ignored
+                        skippedPtsNb++;     // Point is ignored
                     } else if (maxPoint.dist - curPoint.dist <= routerSmoothingDists[maxPoint.router].max)
                         afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
                     else
@@ -12426,12 +12427,13 @@
         });
 
         console.log("******************************************************************************************************************************************");
-        console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
-            ", Ascent: 0, Descent: 0\n" + afterData);
+        console.log("Current pt: dist: 0, alt: " + curPoint.alt + ", smoothed alt: " + smoothedAlt + ", before points nb: 0, after points nb: " + afterSmoothPoints.length + 
+            ", skipped pts: " + skippedPtsNb + ", ascent: 0, descent: 0\n" + afterData);
         if (maxPoint !== null)
-            console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt + "\n");
+            console.log("Max pt: section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt);
         else
-            console.log("MaxPoint: null\n");*/
+            console.log("Max pt: null");
+        console.log("------------------------------------------------------------------------------------------------------------------------------------------");*/
         
         prevSmoothedAlt = smoothedAlt;
 
@@ -12442,14 +12444,18 @@
 
             // Update curPoint with afterSmoothPoints or maxPoint
             if (afterSmoothPoints.length > 0) {
+                //console.log("afterSmoothPoints is not empty");
                 curPoint = { alt: afterSmoothPoints[0].alt, dist: afterSmoothPoints[0].dist, router: afterSmoothPoints[0].router };
                 afterSmoothPoints.shift();
             } else if (maxPoint !== null) {
+                //console.log("maxPoint is not null");
                 curPoint = { alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router };
                 maxPoint.segmentIdx++;
                 maxPoint.alt = null;    // Will be used to know that maxPoint has been moved to the next point but its data not obtained
-            } else
+            } else {
+                //console.log("afterSmoothPoints is empty and maxPoint is null");
                 break;      // All stage points have been processed, exit the loop
+            }
 
 
             // Update beforeSmoothPoints
@@ -12461,6 +12467,7 @@
             }
 
             // Update afterSmoothPoints and maxPoint
+            skippedPtsNb = 0;
             if (maxPoint !== null) {
                 for ( ; ; ) {
                     if (maxPoint.sectionIdx < stage.sections.length) {
@@ -12476,15 +12483,15 @@
                                     maxPoint.alt = null;
                                 
                                 maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
+
+                                if (afterSmoothPoints.length > 0)
+                                    maxPoint.relDist = maxPoint.dist - afterSmoothPoints[afterSmoothPoints.length - 1].dist;
+                                else
+                                    maxPoint.relDist = maxPoint.dist - curPoint.dist;                              
                             }
 
-                            if (afterSmoothPoints.length > 0)
-                                maxPoint.relDist = maxPoint.dist - afterSmoothPoints[afterSmoothPoints.length - 1].dist;
-                            else
-                                maxPoint.relDist = maxPoint.dist - curPoint.dist;                              
-
                             if (maxPoint.alt === null || (maxPoint.relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
-                                // Point is ignored
+                                skippedPtsNb++;     // Point is ignored
                             } else if (maxPoint.dist - curPoint.dist <= routerSmoothingDists[maxPoint.router].max)
                                 afterSmoothPoints.push({ alt: maxPoint.alt, dist: maxPoint.dist, router: maxPoint.router });
                             else
@@ -12532,12 +12539,15 @@
                 afterData += point.dist + "/" + point.alt + ", ";
             });
 
-            console.log("Dist: " + curPoint.dist + ", Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: " + beforeSmoothPoints.length + 
-                ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData);           
+            console.log(beforeData + 
+                "\nCurrent pt: dist: " + curPoint.dist + ", alt: " + curPoint.alt + ", smoothed alt: " + smoothedAlt + ", before points nb: " + beforeSmoothPoints.length + 
+                ", after points nb: " + afterSmoothPoints.length + ", skipped pts: " + skippedPtsNb + ", ascent: " + ascent + ", descent: " + descent + 
+                "\n" + afterData);           
             if (maxPoint !== null)
-                console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt + "\n");
+                console.log("Max pt: section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt + "\n");
             else
-                console.log("MaxPoint: null\n");*/
+                console.log("Max pt: null\n");
+            console.log("------------------------------------------------------------------------------------------------------------------------------------------");*/
 
             prevSmoothedAlt = smoothedAlt;
         }

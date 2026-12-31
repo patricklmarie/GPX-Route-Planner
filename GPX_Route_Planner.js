@@ -12359,142 +12359,6 @@
     //----------------------------------------------------------------------------------------------------
     // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter or Valhalla
     //----------------------------------------------------------------------------------------------------
-    function calculateAscentAndDescentOld(stage) {
-        /*console.log("*****************************************************************************************************************************");
-        stage.sections.forEach(section => {
-            const latlngs = section.polyline.getLatLngs();
-            let lats = "Latitudes: " + latlngs[0].lat.toFixed(4);
-            let lngs = "Longitudes: " + latlngs[0].lng.toFixed(4);
-            let alts = "Altitudes: " + latlngs[0].alt.toFixed(4);
-            for (let i = 1; i < latlngs.length; i++) {
-                lats = lats + ", " + latlngs[i].lat.toFixed(4);
-                lngs = lngs + ", " + latlngs[i].lng.toFixed(4);
-                alts = alts + ", " + latlngs[i].alt.toFixed(4);
-            }
-            console.log(lats);
-            console.log(lngs);
-            console.log(alts);
-        });*/
-
-        const SMOOTH_WINDOW = 3;    // A sample of n preceding and n following points surrounding the current point will be used to smooth the calculated ascent and descent
-                                    // SMOOTH_WINDOW = 0 -> No smoothing
-        //console.log("SMOOTH_WINDOW: " + SMOOTH_WINDOW);
-        let ascent = null;     // Calculated ascent
-        let descent = null;    // Calculated descent
-
-        let sample = [];    // Array of the altitudes of the points surrounding the current point
-        let sampTotal = 0;   // Total of the altitudes of the points in "sample" array
-        let sampNotNullNb = 0;      // Nb of not null altitudes in "sample" array
-        let prevSmoothAlt = null;
-        
-        if (!stage.sections[0] || !stage.sections[0].polyline)
-            return [null, null];
-
-        for (let k = 0; k < (2 * SMOOTH_WINDOW) + 1; k++)     // Add ghost points at the left of the sample
-            sample.push(null);
-
-        let i = 0;      // Section index
-        let j = -1;     // Index of point in section
-        let latlngs = null;
-        let endOfStageReached = false;
-        while(true) {
-            // Remove first point of sample
-            if (sample[0] !== null) {
-                sampTotal = sampTotal - sample[0];  // Update sum of altitudes for sample
-                sampNotNullNb--;    // Update number of not null altitudes for the sample
-            }
-            sample.shift();
-
-            // While sample is not complete, add other points if available
-            while (!endOfStageReached && sample.length < (2 * SMOOTH_WINDOW) + 1) {   // End of stage not reached
-                j++;
-                //console.log("Section " + i + " of " + stage.sections.length + ", point " + j + " of " + stage.sections[i].polyline.getLatLngs().length);
-                if (latlngs === null) {
-                    latlngs = stage.sections[i].polyline.getLatLngs();
-                    //console.log("New section");
-                }
-                if (j < latlngs.length) {    // End of section not reached
-                    // Add point to sample if its altitude is known
-                    if (latlngs[j].alt) {
-                        sample.push(latlngs[j].alt);
-                        sampTotal = sampTotal + sample[sample.length - 1];
-                        sampNotNullNb++;
-                        //console.log("Current alt: " + latlngs[j].alt);
-                    } else {
-                        sample.push(null);
-                        //console.log("Current alt is unknown");
-                    }
-                } else if (j === latlngs.length && i < stage.sections.length - 1) {     // End of section reached, but not end of stage
-                    //console.log("End of section reached");
-                    i++;
-                    j = 0;
-                    latlngs = null;
-                    continue;     // Skip first point of section ignored because the same as last point of previous section
-                } else {    // End of section and end of stage reached
-                    endOfStageReached = true;
-
-                    break;
-                }
-            }
-
-            if (endOfStageReached) {
-                if (sampNotNullNb > 0) {   // End of stage reached and all points taken into account
-                    /*let alts = "Altitudes (" + i + ", " + j + "): ";
-                    for (let l = 0; l < sample.length; l++) {
-                        if (l === 0 && l < sample.length - 1)
-                            alts = alts + l + ") " + sample[l] + " | ";
-                        else if (l < sample.length - 1)
-                            alts = alts + l + ") " + sample[l] + " | ";
-                        else
-                            alts = alts + l + ") " + sample[l];
-                    }
-                    console.log(alts);*/
-                } else
-                    break;
-            }
-
-            let smoothAlt = null;
-            if (sampNotNullNb > 0 )
-                smoothAlt = sampTotal / sampNotNullNb;      // Calculate smoothed altitude for the point as the average altitude of the sample
-            if (smoothAlt != null && prevSmoothAlt != null) {
-                let diff = smoothAlt - prevSmoothAlt;     // Calculate smoothed altitude difference with the previous point
-                // Update ascent and descent
-                if (diff > 0) {
-                    if (ascent !== null)
-                        ascent = ascent + diff;
-                    else
-                        ascent = diff;
-                    if (descent === null)
-                        descent = 0;
-                } else if (diff < 0) {
-                    if (ascent === null)
-                        ascent = 0;
-                    if (descent !== null)
-                        descent = descent + diff;
-                    else
-                        descent = diff;
-                } else {        // diff = 0
-                    if (ascent === null)
-                        ascent = 0;
-                    if (descent === null)
-                        descent = 0;
-                }
-                
-                //console.log("sampTotal: " + sampTotal + ", sampNotNullNb: " + sampNotNullNb + ", prevSmoothAlt: " + prevSmoothAlt + ", smoothAlt: " + smoothAlt + 
-                //    ", diff: " + diff + ", ascent: " + ascent + ", descent: " + descent);
-            } //else if (prevSmoothAlt === null)
-                //console.log("sampTotal: " + sampTotal + ", sampNotNullNb: " + sampNotNullNb + ", smoothAlt: " + smoothAlt);
-
-            if (smoothAlt != null)    // Save point smoothed altitude for future use with next point
-                prevSmoothAlt = smoothAlt;
-        }
-        //console.log("FINAL RESULT: ascent: " + ascent + " , descent: " + descent);
-        return [ascent, descent];
-    }
-
-    //----------------------------------------------------------------------------------------------------
-    // Calculate stage's ascent and descent with smoothing the elevations returned by BRouter or Valhalla
-    //----------------------------------------------------------------------------------------------------
     function calculateAscentAndDescent(stage) {
         if (!stage.sections[0] || !stage.sections[0].polyline)
             return [null, null];
@@ -12549,11 +12413,6 @@
             }
         }
 
-        /*if (maxPoint !== null)
-            console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt);
-        else
-            console.log("MaxPoint: null");*/
-
         // Initialize ascent and descent with first point
         let totalAlt = curPoint.alt;
         afterSmoothPoints.forEach(point => {
@@ -12566,8 +12425,13 @@
             afterData += point.dist + "/" + point.alt + ", ";
         });
 
+        console.log("******************************************************************************************************************************************");
         console.log("Dist: 0, Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: 0, After points nb: " + afterSmoothPoints.length + 
-            ", Ascent: 0, Descent: 0\n" + afterData + "\n");*/
+            ", Ascent: 0, Descent: 0\n" + afterData);
+        if (maxPoint !== null)
+            console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt + "\n");
+        else
+            console.log("MaxPoint: null\n");*/
         
         prevSmoothedAlt = smoothedAlt;
 
@@ -12612,11 +12476,12 @@
                                     maxPoint.alt = null;
                                 
                                 maxPoint.dist += stage.sections[maxPoint.sectionIdx].segmentDists[maxPoint.segmentIdx - 1];
-                                if (afterSmoothPoints.length > 0)
-                                    maxPoint.relDist = maxPoint.dist - afterSmoothPoints[afterSmoothPoints.length - 1].dist;
-                                else
-                                    maxPoint.relDist = maxPoint.dist - curPoint.dist;                              
                             }
+
+                            if (afterSmoothPoints.length > 0)
+                                maxPoint.relDist = maxPoint.dist - afterSmoothPoints[afterSmoothPoints.length - 1].dist;
+                            else
+                                maxPoint.relDist = maxPoint.dist - curPoint.dist;                              
 
                             if (maxPoint.alt === null || (maxPoint.relDist < routerSmoothingDists[maxPoint.router].min && maxPoint.segmentIdx !== latlngs.length - 1)) {
                                 // Point is ignored
@@ -12638,11 +12503,6 @@
                     }
                 }
             }
-
-            /*if (maxPoint !== null)
-                console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt);
-            else
-                console.log("MaxPoint: null");*/
 
             // Update ascent and descent
             totalAlt = curPoint.alt;
@@ -12673,8 +12533,12 @@
             });
 
             console.log("Dist: " + curPoint.dist + ", Alt: " + curPoint.alt + ", Smoothed alt: " + smoothedAlt + ", Before points nb: " + beforeSmoothPoints.length + 
-                ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData + "\n");*/
-            
+                ", After points nb: " + afterSmoothPoints.length + ", Ascent: " + ascent + ", Descent: " + descent + "\n" + beforeData + "\n" + afterData);           
+            if (maxPoint !== null)
+                console.log("MaxPoint section: " + maxPoint.sectionIdx + ", position: " + maxPoint.segmentIdx + ", distance: " + maxPoint.dist + ", altitude: " + maxPoint.alt + "\n");
+            else
+                console.log("MaxPoint: null\n");*/
+
             prevSmoothedAlt = smoothedAlt;
         }
 
